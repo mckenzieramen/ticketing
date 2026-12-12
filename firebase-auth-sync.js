@@ -24,6 +24,11 @@ const TICKET_KEY='premiumTicketTracker.v1';
 const DELETED_KEY='premiumTicketTracker.deletedIds.v1';
 const KEYS=[TICKET_KEY,'premiumTicketTracker.attendance.v1','premiumTicketTracker.monthlyArchives.v1','premiumTicketTracker.activeMonth.v1','premiumTicketTracker.periodStart.v1',DELETED_KEY];
 const OWNER_KEY='premiumTicketTracker.ownerUid.v1',OWNER_EMAIL_KEY='premiumTicketTracker.ownerEmail.v1',PRIMARY_EMAIL='itsclffjnd@gmail.com';
+const RECOVERY_KEY='tts.lastVerifiedState.v1';
+let accountReady=false, accountUid=null;
+function retainVerifiedState(user,state){try{localStorage.setItem(RECOVERY_KEY,JSON.stringify({uid:user.uid,values:sanitizeState(state),savedAt:new Date().toISOString()}))}catch(e){console.warn('Unable to retain verified fallback snapshot',e)}}
+function cachedVerifiedState(user){try{const x=JSON.parse(localStorage.getItem(RECOVERY_KEY)||'null');return x?.uid===user.uid&&x.values?sanitizeState(x.values):null}catch{return null}}
+function explainFirebaseError(e){return e?.code==='permission-denied'?'Firebase access denied':e?.code==='unavailable'||/offline|unavailable|deadline/i.test(String(e?.message||''))?'Firebase offline — retry when connected':'Firebase connection error'}
 
 function error(msg){errorBox.textContent=msg;errorBox.style.display='block'}
 function emptyValue(key){if(key==='premiumTicketTracker.activeMonth.v1'||key==='premiumTicketTracker.periodStart.v1')return '';if(key===DELETED_KEY)return '[]';return key.includes('monthlyArchives')?'{}':'[]'}
@@ -61,6 +66,7 @@ function applyCache(user,state){
   localStorage.setItem(OWNER_EMAIL_KEY,(user.email||'').toLowerCase());
   lastSerialized=serialized
  }finally{hydrating=false}
+ retainVerifiedState(user,clean)
  notifyDashboard(user,'firebase-hydrate')
 }
 async function legacyCloudState(user){const snap=await getDocs(collection(db,'users',user.uid,'localBackup')),out={};snap.forEach(d=>{const x=d.data();if(x?.key)out[x.key]=x.raw});return out}
@@ -70,29 +76,29 @@ function reportSave(phase,state){
  window.dispatchEvent(new CustomEvent('ticket-cloud-save',{detail:{phase,tickets:parseArray(state[TICKET_KEY]),archivedAt}}));
 }
 async function saveState(user,state=localState()){
- if(!user||hydrating)return false;
+ if(!user||hydrating||!accountReady||accountUid!==user.uid)return false;
  const clean=sanitizeState(state),serialized=serialize(clean);
  if(serialized===lastSerialized){if(sync)sync.textContent='Firebase saved ✓';reportSave('saved',clean);return true}
  saving=true;if(sync)sync.textContent='Saving…';reportSave('saving',clean);
  try{
   await setDoc(stateRef(user),{values:clean,ownerUid:user.uid,ownerEmail:user.email||null,updatedAt:serverTimestamp(),schemaVersion:13},{merge:false});
   lastSerialized=serialized;if(sync)sync.textContent='Firebase saved ✓';
-  reportSave('saved',clean);window.dispatchEvent(new CustomEvent('firebase-data-saved'));return true
+  retainVerifiedState(user,clean);reportSave('saved',clean);window.dispatchEvent(new CustomEvent('firebase-data-saved'));return true
  }catch(error){reportSave('error',clean);throw error}finally{saving=false}
 }
 async function flushSave(user){if(!user||hydrating)return;pendingState=localState();if(saving){saveAgain=true;return}do{saveAgain=false;const state=pendingState;pendingState=null;try{await saveState(user,state)}catch(e){console.error(e);if(sync)sync.textContent='Firebase retry needed'}if(pendingState)saveAgain=true}while(saveAgain&&auth.currentUser?.uid===user.uid)}
-function queueSave(user){if(!user)return;clearTimeout(saveTimer);saveTimer=setTimeout(()=>{saveTimer=0;if(!auth.currentUser||auth.currentUser.uid!==user.uid)return;pendingState=localState();void flushSave(user)},120)}
+function queueSave(user){if(!user||!accountReady||accountUid!==user.uid)return;clearTimeout(saveTimer);saveTimer=setTimeout(()=>{saveTimer=0;if(!auth.currentUser||auth.currentUser.uid!==user.uid)return;pendingState=localState();void flushSave(user)},120)}
 async function migrateIfNeeded(user){
  const canonical=await getDoc(stateRef(user));
  if(canonical.exists()){
   const state=canonical.data()?.values||{};
   applyCache(user,state);
   const clean=localState();
-  await setDoc(stateRef(user),{values:clean,ownerUid:user.uid,ownerEmail:user.email||null,updatedAt:serverTimestamp(),schemaVersion:13},{merge:false});
   lastSerialized=serialize(clean);
   return clean
  }
  const legacy=await legacyCloudState(user);const mail=(user.email||'').toLowerCase();let seed=legacy;
+ if(!hasStateData(seed)){const verified=cachedVerifiedState(user);if(verified&&hasStateData(verified))seed=verified}
  if(!hasStateData(seed)&&mail===PRIMARY_EMAIL){const local=localState();if(hasStateData(local))seed=local}
  if(!hasStateData(seed))seed=Object.fromEntries(KEYS.map(k=>[k,emptyValue(k)]));
  seed=sanitizeState(seed);
@@ -104,6 +110,7 @@ async function loadAccount(user){
  window.TicketRecordsLoading?.start();
  if(sync)sync.textContent='Loading Firebase…';
  await migrateIfNeeded(user);
+ accountUid=user.uid;accountReady=true;
  if(unsubscribe)unsubscribe();
  unsubscribe=onSnapshot(stateRef(user),snap=>{
   if(!snap.exists()||!auth.currentUser||auth.currentUser.uid!==user.uid)return;
@@ -116,9 +123,8 @@ async function loadAccount(user){
   if(saveTimer||saving||pendingState||saveAgain)return;
   if(serialized===lastSerialized)return;
   applyCache(user,clean);
-  void saveState(user,localState()).catch(console.error);
   if(sync)sync.textContent='Firebase live ✓'
- },e=>{console.error('Firebase realtime sync failed',e);if(sync)sync.textContent='Firebase permission needed'});
+ },e=>{console.error('Firebase realtime sync failed',e);if(sync)sync.textContent=explainFirebaseError(e)});
  if(sync)sync.textContent='Firebase live ✓';
  window.TicketRecordsLoading?.ready();
 }
@@ -158,5 +164,5 @@ window.addEventListener('ticket-record-deleted',e=>{
 });
 
 form.addEventListener('submit',async e=>{e.preventDefault();errorBox.style.display='none';const btn=form.querySelector('button');btn.disabled=true;btn.textContent='Signing in…';try{await setPersistence(auth,remember.checked?browserLocalPersistence:browserSessionPersistence);await signInWithEmailAndPassword(auth,email.value.trim(),password.value);password.value='';email.value=''}catch(e){error('Unable to sign in. Check the email/password in Firebase Authentication.')}finally{btn.disabled=false;btn.textContent='Sign In'}});
-logout?.addEventListener('click',async()=>{clearTimeout(saveTimer);try{if(auth.currentUser)await flushSave(auth.currentUser)}catch(e){console.error(e)}if(unsubscribe){unsubscribe();unsubscribe=null}if(auth.currentUser)sessionStorage.removeItem('tts.firebaseHydrated.'+auth.currentUser.uid);password.value='';email.value='';remember.checked=false;await signOut(auth)});
-onAuthStateChanged(auth,user=>{gate.classList.remove('tts-checking');if(!user){clearTimeout(saveTimer);if(unsubscribe){unsubscribe();unsubscribe=null}gate.classList.remove('hidden');email.value='';password.value='';remember.checked=false;if(logout)logout.hidden=true;if(sync)sync.textContent='';return}gate.classList.add('hidden');if(logout)logout.hidden=false;const profile=document.querySelector('.profile strong');if(profile)profile.textContent=user.email||'User';loadAccount(user).catch(e=>{window.TicketRecordsLoading?.fail();console.error('Firebase account load failed',e);if(sync)sync.textContent='Firebase permission needed'})});
+logout?.addEventListener('click',async()=>{clearTimeout(saveTimer);try{if(auth.currentUser)await flushSave(auth.currentUser)}catch(e){console.error(e)}if(unsubscribe){unsubscribe();unsubscribe=null}accountReady=false;accountUid=null;if(auth.currentUser)sessionStorage.removeItem('tts.firebaseHydrated.'+auth.currentUser.uid);password.value='';email.value='';remember.checked=false;await signOut(auth)});
+onAuthStateChanged(auth,user=>{gate.classList.remove('tts-checking');if(!user){accountReady=false;accountUid=null;clearTimeout(saveTimer);if(unsubscribe){unsubscribe();unsubscribe=null}gate.classList.remove('hidden');email.value='';password.value='';remember.checked=false;if(logout)logout.hidden=true;if(sync)sync.textContent='';return}gate.classList.add('hidden');if(logout)logout.hidden=false;const profile=document.querySelector('.profile strong');if(profile)profile.textContent=user.email||'User';loadAccount(user).catch(e=>{window.TicketRecordsLoading?.fail();console.error('Firebase account load failed',e);if(sync)sync.textContent=explainFirebaseError(e)})});
