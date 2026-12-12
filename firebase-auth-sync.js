@@ -1,9 +1,9 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js';
-import { getFirestore, doc, setDoc, getDoc, getDocs, collection, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
+import { initializeFirestore, doc, setDoc, getDocFromServer, getDocsFromServer, collection, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
 
 const firebaseConfig={apiKey:'AIzaSyBYxjcIbOpjx-gaVnbrkI6n22-FahZL3AM',authDomain:'ticket-tracking-system-6b6d5.firebaseapp.com',projectId:'ticket-tracking-system-6b6d5',storageBucket:'ticket-tracking-system-6b6d5.firebasestorage.app',messagingSenderId:'803970589691',appId:'1:803970589691:web:8d4a7ea0bafd1d301c615e'};
-const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=initializeFirestore(app,{experimentalForceLongPolling:true});
 
 const style=document.createElement('style');
 style.textContent=`.tts-login{position:fixed;inset:0;z-index:999999;background:#164b79;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Inter,sans-serif}.tts-login.hidden{display:none}.tts-login.tts-checking{display:none!important}.tts-card{width:min(420px,100%);background:#fff;border-radius:18px;padding:34px;box-shadow:0 24px 70px #0004}.tts-brand{display:flex;gap:11px;align-items:center;margin-bottom:25px}.tts-logo{width:40px;height:40px;border-radius:11px;background:#1477e8;color:white;display:grid;place-items:center;font-weight:800;font-size:20px}.tts-brand strong{display:block;color:#123b62;font-size:17px}.tts-brand small{color:#718096}.tts-card h2{margin:0 0 5px;color:#172b4d}.tts-sub{margin:0 0 20px;color:#718096;font-size:12px}.tts-field{display:block;margin:13px 0;font-size:12px;font-weight:700;color:#40546b}.tts-field input{width:100%;box-sizing:border-box;margin-top:7px;padding:12px;border:1px solid #d5dee9;border-radius:8px;outline:none}.tts-field input:focus{border-color:#1477e8;box-shadow:0 0 0 3px #1477e819}.tts-remember{display:flex;align-items:center;gap:8px;margin:4px 0 15px;color:#52677d;font-size:12px;font-weight:650;cursor:pointer;user-select:none}.tts-remember input{width:15px;height:15px;accent-color:#1477e8}.tts-submit{width:100%;padding:12px;border:0;border-radius:8px;background:#1477e8;color:white;font-weight:800;cursor:pointer}.tts-error{display:none;background:#fff1f2;color:#be123c;padding:9px;border-radius:8px;font-size:12px;margin-top:10px}.tts-note{text-align:center;color:#8996a8;font-size:10px;margin:14px 0 0}.tts-logout{border:1px solid #ffffff55;background:#ffffff16;color:white;border-radius:8px;padding:7px 10px;font-weight:700;cursor:pointer;margin-left:8px}.tts-sync{font-size:10px;color:#d9ecff;margin-left:7px;white-space:nowrap}@media(max-width:800px){.tts-sync{display:none}}`;
@@ -52,7 +52,7 @@ const stateRef=user=>doc(db,'users',user.uid,'data','appState');
 let hydrating=false,saving=false,unsubscribe=null,lastSerialized='',pendingState=null,saveAgain=false,saveTimer=0;
 function serialize(state){const clean=sanitizeState(state);return JSON.stringify(KEYS.map(k=>[k,clean[k]??emptyValue(k)]))}
 function applyCache(user,state){
- const localDeleted=deletedSet(localState());
+ const localDeleted=localStorage.getItem(OWNER_KEY)===user.uid?deletedSet(localState()):new Set();
  const cloudDeleted=deletedSet(state);
  const mergedDeleted=new Set([...localDeleted,...cloudDeleted]);
  const merged={...state,[DELETED_KEY]:JSON.stringify([...mergedDeleted])};
@@ -69,7 +69,7 @@ function applyCache(user,state){
  retainVerifiedState(user,clean)
  notifyDashboard(user,'firebase-hydrate')
 }
-async function legacyCloudState(user){const snap=await getDocs(collection(db,'users',user.uid,'localBackup')),out={};snap.forEach(d=>{const x=d.data();if(x?.key)out[x.key]=x.raw});return out}
+async function legacyCloudState(user){const snap=await getDocsFromServer(collection(db,'users',user.uid,'localBackup')),out={};snap.forEach(d=>{const x=d.data();if(x?.key)out[x.key]=x.raw});return out}
 function reportSave(phase,state){
  let archivedAt='';
  try{archivedAt=Object.values(JSON.parse(state['premiumTicketTracker.monthlyArchives.v1']||'{}')).map(archive=>archive?.archivedAt||'').sort().at(-1)||''}catch{}
@@ -86,10 +86,10 @@ async function saveState(user,state=localState()){
   retainVerifiedState(user,clean);reportSave('saved',clean);window.dispatchEvent(new CustomEvent('firebase-data-saved'));return true
  }catch(error){reportSave('error',clean);throw error}finally{saving=false}
 }
-async function flushSave(user){if(!user||hydrating)return;pendingState=localState();if(saving){saveAgain=true;return}do{saveAgain=false;const state=pendingState;pendingState=null;try{await saveState(user,state)}catch(e){console.error(e);if(sync)sync.textContent=explainFirebaseError(e);return false}if(pendingState)saveAgain=true}while(saveAgain&&auth.currentUser?.uid===user.uid);return true}
+async function flushSave(user){if(!user||hydrating||!accountReady||accountUid!==user.uid)return false;pendingState=localState();if(saving){saveAgain=true;return}do{saveAgain=false;const state=pendingState;pendingState=null;try{await saveState(user,state)}catch(e){console.error(e);if(sync)sync.textContent=explainFirebaseError(e);return false}if(pendingState)saveAgain=true}while(saveAgain&&auth.currentUser?.uid===user.uid);return true}
 function queueSave(user){if(!user||!accountReady||accountUid!==user.uid)return;clearTimeout(saveTimer);saveTimer=setTimeout(()=>{saveTimer=0;if(!auth.currentUser||auth.currentUser.uid!==user.uid||!accountReady)return;pendingState=localState();void flushSave(user)},120)}
 async function migrateIfNeeded(user){
- const canonical=await getDoc(stateRef(user));
+ const canonical=await getDocFromServer(stateRef(user));
  if(canonical.exists()){
   const state=canonical.data()?.values||{};
   applyCache(user,state);
@@ -99,7 +99,7 @@ async function migrateIfNeeded(user){
  }
  const legacy=await legacyCloudState(user);const mail=(user.email||'').toLowerCase();let seed=legacy;
  if(!hasStateData(seed)){const verified=cachedVerifiedState(user);if(verified&&hasStateData(verified))seed=verified}
- if(!hasStateData(seed)&&mail===PRIMARY_EMAIL){const local=localState();if(hasStateData(local))seed=local}
+ if(!hasStateData(seed)&&mail===PRIMARY_EMAIL&&localStorage.getItem(OWNER_KEY)===user.uid){const local=localState();if(hasStateData(local))seed=local}
  if(!hasStateData(seed)){
   // Do not create an empty cloud record during transient disconnections or account checks.
   // A brand-new account can still initialize an empty state after successful cloud reads.
@@ -111,13 +111,16 @@ async function migrateIfNeeded(user){
  applyCache(user,seed);return seed
 }
 async function loadAccount(user){
+ if(auth.currentUser?.uid!==user.uid)return;
+ accountReady=false;
  window.TicketRecordsLoading?.start();
  if(sync)sync.textContent='Loading Firebase…';
  await migrateIfNeeded(user);
+ if(auth.currentUser?.uid!==user.uid)return;
  accountUid=user.uid;accountReady=true;
  if(unsubscribe)unsubscribe();
  unsubscribe=onSnapshot(stateRef(user),snap=>{
-  if(!snap.exists()||!auth.currentUser||auth.currentUser.uid!==user.uid)return;
+  if(snap.metadata.fromCache||!snap.exists()||!auth.currentUser||auth.currentUser.uid!==user.uid)return;
   const state=snap.data()?.values||{};
   const cloudDeleted=deletedSet(state),localDeleted=deletedSet(localState());
   const mergedDeleted=new Set([...cloudDeleted,...localDeleted]);
@@ -169,4 +172,7 @@ window.addEventListener('ticket-record-deleted',e=>{
 
 form.addEventListener('submit',async e=>{e.preventDefault();errorBox.style.display='none';const btn=form.querySelector('button');btn.disabled=true;btn.textContent='Signing in…';try{await setPersistence(auth,remember.checked?browserLocalPersistence:browserSessionPersistence);await signInWithEmailAndPassword(auth,email.value.trim(),password.value);password.value='';email.value=''}catch(e){error('Unable to sign in. Check the email/password in Firebase Authentication.')}finally{btn.disabled=false;btn.textContent='Sign In'}});
 logout?.addEventListener('click',async()=>{clearTimeout(saveTimer);try{if(auth.currentUser)await flushSave(auth.currentUser)}catch(e){console.error(e)}if(unsubscribe){unsubscribe();unsubscribe=null}accountReady=false;accountUid=null;if(auth.currentUser)sessionStorage.removeItem('tts.firebaseHydrated.'+auth.currentUser.uid);password.value='';email.value='';remember.checked=false;await signOut(auth)});
-onAuthStateChanged(auth,user=>{gate.classList.remove('tts-checking');if(!user){accountReady=false;accountUid=null;clearTimeout(saveTimer);if(unsubscribe){unsubscribe();unsubscribe=null}gate.classList.remove('hidden');email.value='';password.value='';remember.checked=false;if(logout)logout.hidden=true;if(sync)sync.textContent='';return}gate.classList.add('hidden');if(logout)logout.hidden=false;const profile=document.querySelector('.profile strong');if(profile)profile.textContent=user.email||'User';loadAccount(user).catch(e=>{window.TicketRecordsLoading?.fail();console.error('Firebase account load failed',e);if(sync)sync.textContent=explainFirebaseError(e)})});
+let retryTimer=0,loadingAccount=false,retryDelay=2000;
+function retryAccount(user){if(!user||auth.currentUser?.uid!==user.uid||loadingAccount||accountReady)return;clearTimeout(retryTimer);loadingAccount=true;loadAccount(user).then(()=>{retryDelay=2000}).catch(e=>{window.TicketRecordsLoading?.fail();console.error('Firebase account load failed',e);if(sync)sync.textContent='Offline — reconnecting…';if(auth.currentUser?.uid===user.uid){retryTimer=setTimeout(()=>retryAccount(user),retryDelay);retryDelay=Math.min(retryDelay*2,30000)}}).finally(()=>{loadingAccount=false;if(auth.currentUser&&auth.currentUser.uid!==user.uid)retryAccount(auth.currentUser)})}
+window.addEventListener('online',()=>retryAccount(auth.currentUser));
+onAuthStateChanged(auth,user=>{clearTimeout(retryTimer);retryDelay=2000;gate.classList.remove('tts-checking');if(!user){accountReady=false;accountUid=null;clearTimeout(saveTimer);if(unsubscribe){unsubscribe();unsubscribe=null}gate.classList.remove('hidden');email.value='';password.value='';remember.checked=false;if(logout)logout.hidden=true;if(sync)sync.textContent='';return}gate.classList.add('hidden');if(logout)logout.hidden=false;const profile=document.querySelector('.profile strong');if(profile)profile.textContent=user.email||'User';retryAccount(user)});
