@@ -86,8 +86,8 @@ async function saveState(user,state=localState()){
   retainVerifiedState(user,clean);reportSave('saved',clean);window.dispatchEvent(new CustomEvent('firebase-data-saved'));return true
  }catch(error){reportSave('error',clean);throw error}finally{saving=false}
 }
-async function flushSave(user){if(!user||hydrating)return;pendingState=localState();if(saving){saveAgain=true;return}do{saveAgain=false;const state=pendingState;pendingState=null;try{await saveState(user,state)}catch(e){console.error(e);if(sync)sync.textContent='Firebase retry needed'}if(pendingState)saveAgain=true}while(saveAgain&&auth.currentUser?.uid===user.uid)}
-function queueSave(user){if(!user||!accountReady||accountUid!==user.uid)return;clearTimeout(saveTimer);saveTimer=setTimeout(()=>{saveTimer=0;if(!auth.currentUser||auth.currentUser.uid!==user.uid)return;pendingState=localState();void flushSave(user)},120)}
+async function flushSave(user){if(!user||hydrating)return;pendingState=localState();if(saving){saveAgain=true;return}do{saveAgain=false;const state=pendingState;pendingState=null;try{await saveState(user,state)}catch(e){console.error(e);if(sync)sync.textContent=explainFirebaseError(e);return false}if(pendingState)saveAgain=true}while(saveAgain&&auth.currentUser?.uid===user.uid);return true}
+function queueSave(user){if(!user||!accountReady||accountUid!==user.uid)return;clearTimeout(saveTimer);saveTimer=setTimeout(()=>{saveTimer=0;if(!auth.currentUser||auth.currentUser.uid!==user.uid||!accountReady)return;pendingState=localState();void flushSave(user)},120)}
 async function migrateIfNeeded(user){
  const canonical=await getDoc(stateRef(user));
  if(canonical.exists()){
@@ -100,7 +100,11 @@ async function migrateIfNeeded(user){
  const legacy=await legacyCloudState(user);const mail=(user.email||'').toLowerCase();let seed=legacy;
  if(!hasStateData(seed)){const verified=cachedVerifiedState(user);if(verified&&hasStateData(verified))seed=verified}
  if(!hasStateData(seed)&&mail===PRIMARY_EMAIL){const local=localState();if(hasStateData(local))seed=local}
- if(!hasStateData(seed))seed=Object.fromEntries(KEYS.map(k=>[k,emptyValue(k)]));
+ if(!hasStateData(seed)){
+  // Do not create an empty cloud record during transient disconnections or account checks.
+  // A brand-new account can still initialize an empty state after successful cloud reads.
+  seed=Object.fromEntries(KEYS.map(k=>[k,emptyValue(k)]));
+ }
  seed=sanitizeState(seed);
  await setDoc(stateRef(user),{values:seed,ownerUid:user.uid,ownerEmail:user.email||null,updatedAt:serverTimestamp(),schemaVersion:13},{merge:false});
  await setDoc(doc(db,'users',user.uid),{email:user.email||null,lastSyncAt:serverTimestamp(),migrationVersion:13,storageMode:'firestore-direct'},{merge:true});
@@ -130,7 +134,7 @@ async function loadAccount(user){
 }
 
 async function permanentlyDeleteTicket(id){
- const user=auth.currentUser;if(!user||!id)return false;
+ const user=auth.currentUser;if(!user||!id||!accountReady||accountUid!==user.uid)return false;
  id=String(id);
  const state=localState();
  const deleted=deletedSet(state);deleted.add(id);
@@ -140,11 +144,11 @@ async function permanentlyDeleteTicket(id){
  hydrating=true;
  try{for(const k of [TICKET_KEY,DELETED_KEY])localStorage.setItem(k,clean[k])}finally{hydrating=false}
  lastSerialized='';
- await saveState(user,clean);
+ try{await saveState(user,clean)}catch(e){console.warn('Deletion not yet synced; retained local state for retry',e);throw e}
  notifyDashboard(user,'firebase-ticket-delete');
  return true
 }
-window.FirebaseTicketPersistence={retrySave:()=>flushSave(auth.currentUser),deleteTicket:permanentlyDeleteTicket,deletedIds:()=>[...deletedSet(localState())]};
+window.FirebaseTicketPersistence={retrySave:()=>flushSave(auth.currentUser),deleteTicket:permanentlyDeleteTicket,deletedIds:()=>[...deletedSet(localState())],isReady:()=>accountReady&&accountUid===auth.currentUser?.uid};
 
 const original=Storage.prototype.setItem;
 Storage.prototype.setItem=function(k,v){
