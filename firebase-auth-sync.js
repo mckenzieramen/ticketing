@@ -22,7 +22,7 @@ const gate=document.getElementById('ttsLogin'),form=document.getElementById('tts
 
 const TICKET_KEY='premiumTicketTracker.v1';
 const DELETED_KEY='premiumTicketTracker.deletedIds.v1';
-const KEYS=[TICKET_KEY,'premiumTicketTracker.attendance.v1','premiumTicketTracker.monthlyArchives.v1','premiumTicketTracker.activeMonth.v1','premiumTicketTracker.periodStart.v1',DELETED_KEY];
+const KEYS=[TICKET_KEY,'premiumTicketTracker.attendance.v1','premiumTicketTracker.monthlyArchives.v1','premiumTicketTracker.activeMonth.v1','premiumTicketTracker.periodStart.v1','premiumTicketTracker.kpiEntries.v1',DELETED_KEY];
 const OWNER_KEY='premiumTicketTracker.ownerUid.v1',OWNER_EMAIL_KEY='premiumTicketTracker.ownerEmail.v1',PRIMARY_EMAIL='itsclffjnd@gmail.com';
 const RECOVERY_KEY='tts.lastVerifiedState.v1';
 let accountReady=false, accountUid=null;
@@ -134,6 +134,7 @@ async function loadAccount(user){
  },e=>{console.error('Firebase realtime sync failed',e);if(sync)sync.textContent=explainFirebaseError(e)});
  if(sync)sync.textContent='Firebase live ✓';
  window.TicketRecordsLoading?.ready();
+ window.dispatchEvent(new CustomEvent('kpi-persistence-ready'));
 }
 
 async function permanentlyDeleteTicket(id){

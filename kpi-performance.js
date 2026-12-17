@@ -1,0 +1,111 @@
+(()=>{
+'use strict';
+const KEY='premiumTicketTracker.kpiEntries.v1',TICKETS='premiumTicketTracker.v1',ATT='premiumTicketTracker.attendance.v1',ARCH='premiumTicketTracker.monthlyArchives.v1';
+const root=document.getElementById('kpiPerformancePanel');if(!root)return;
+const $=id=>root.querySelector('#'+id);
+const datefmt=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'});
+const today=()=>{const p=Object.fromEntries(datefmt.formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day};
+const day=v=>{const s=String(v??'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(s)?s:''};
+const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k)||'null')??f}catch{return f}};
+const list=v=>Array.isArray(v)?v:[];
+const getEntries=()=>list(read(KEY,[]));
+const month=(d)=>{const [y,m,n]=d.split('-').map(Number);return new Date(Date.UTC(y,m-1+(n>=25?1:0),1)).toISOString().slice(0,7)};
+const shift=(m,n)=>{const [y,v]=m.split('-').map(Number);return new Date(Date.UTC(y,v-1+n,1)).toISOString().slice(0,7)};
+const range=m=>({start:shift(m,-1)+'-25',end:m+'-24'});
+const label=d=>new Date(d+'T12:00:00+08:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'Asia/Manila'});
+const mean=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
+const pct=n=>n==null?'—':n.toFixed(2)+'%';
+const num=(n,suffix='')=>n==null?'—':n.toFixed(2)+suffix;
+const rate=(n,d)=>d?n/d*100:null;
+const qaPass=s=>Number.isFinite(s)&&s>=80&&s<=100;
+const scorePickup=n=>n==null?null:n<=1?100:Math.max(0,Math.min(100,100-n/2));
+const scoreClose=n=>n==null?null:n<=1.5?100:n>=3?75:100-(n-1.5)/1.5*25;
+const parse=v=>{const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);return m?Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+m[6]):NaN};
+const duration=t=>{const a=parse(t.creation||t.ticketCreation),b=parse(t.closedTime||t.actualClosedTime);return Number.isFinite(a)&&Number.isFinite(b)&&b>=a?(b-a)/86400000:null};
+const attempts=t=>Math.max(1,Number(t.callAttempts)||0,list(t.callAttemptHistory).length);
+const attendanceDays=entries=>(Array.isArray(entries)?entries:Object.entries(entries||{}).filter(([,x])=>x).map(([key,x])=>typeof x==='object'?{key,...x}:key)).map(x=>day(typeof x==='string'?x:x?.date||x?.day||x?.key||x?.timestamp||x?.time)).filter(Boolean);
+function metrics(m){
+ const {start,end}=range(m),within=d=>d&&d>=start&&d<=end;
+ const archives=Object.values(read(ARCH,{})).filter(x=>x&&typeof x==='object');
+ const all=[...archives.flatMap(x=>list(x.tickets)),...list(read(TICKETS,[]))];
+ const dedup=new Map();for(const t of all.filter(Boolean)){const id=t.id||String(t.number||'').trim();if(id)dedup.set(id,t)}
+ const rows=[...dedup.values()].filter(t=>within(day(t.creation||t.ticketCreation||t.stampedTime)));
+ const attendance=new Set([...archives.flatMap(x=>attendanceDays(x.attendance)),...attendanceDays(read(ATT,[]))].filter(within)).size;
+ const inbound=rows.filter(t=>['Inbound','Inbound Call'].includes(t.callType));
+ const pickups=inbound.filter(t=>t.pickupSeconds!=null&&String(t.pickupSeconds).trim()!=='').map(t=>Number(t.pickupSeconds)).filter(v=>Number.isFinite(v)&&v>=0);
+ const avgPickup=pickups.length&&inbound.length?pickups.reduce((a,b)=>a+b,0)/inbound.length:null;
+ const passed=pickups.filter(n=>n<=20).length;
+ const closed=rows.filter(t=>['closed','merged'].includes(String(t.status).toLowerCase())&&duration(t)!=null);
+ const merged=closed.filter(t=>String(t.status).toLowerCase()==='merged');
+ const regular=closed.filter(t=>String(t.status).toLowerCase()!=='merged');
+ const entries=getEntries().filter(e=>within(e.date));
+ const qa=entries.filter(e=>e.type==='qa'&&Number.isFinite(e.score)&&e.score>=0&&e.score<=100);
+ const qpass=qa.filter(e=>qaPass(e.score)).length;
+ const reviews=entries.filter(e=>e.type==='review');
+ const good=reviews.reduce((s,e)=>s+(Number(e.good)||0),0),bad=reviews.reduce((s,e)=>s+(Number(e.bad)||0),0);
+ return {rows,attendance,calls:rows.reduce((s,t)=>s+attempts(t),0),inbound,pickups,avgPickup,passed,closed,merged,regular,qa,qpass,good,bad,markdowns:qa.reduce((s,e)=>s+(Number(e.markdowns)||0),0),entries};
+}
+function text(id,v){$(id).textContent=v}
+let selected=month(today()),editing=null;
+const ready=()=>window.FirebaseTicketPersistence?.isReady?.()===true;
+function render(){
+ const m=metrics(selected),r=range(selected),closing=mean(m.closed.map(duration)),qrate=rate(m.qpass,m.qa.length),review=rate(m.good,m.good+m.bad),prate=rate(m.passed,m.pickups.length);
+ text('kpiPeriod',label(r.start)+' – '+label(r.end));$('kpiNext').disabled=selected>=month(today());
+ text('kpiClose',num(closing,' days'));text('kpiCloseScore',pct(scoreClose(closing)));text('kpiRegular',num(mean(m.regular.map(duration)),'d')+' · '+m.regular.length+' tickets');text('kpiMerged',num(mean(m.merged.map(duration)),'d')+' · '+m.merged.length+' tickets');
+ text('kpiCalls',num(m.attendance?m.calls/m.attendance:null));text('kpiAttempts',m.calls);text('kpiAttendance',m.attendance+' days');
+ text('kpiReview',pct(review));text('kpiGood',m.good);text('kpiBad',m.bad);$('kpiReviewBar').style.width=(review??0)+'%';
+ text('kpiPickup',pct(scorePickup(m.avgPickup)));text('kpiPassRate',pct(prate));text('kpiPickupAvg',num(m.avgPickup,'s'));text('kpiPickupCount',m.passed+' passed · '+(m.pickups.length-m.passed)+' failed · '+(m.inbound.length-m.pickups.length)+' missing');
+ text('kpiQA',pct(qrate));$('kpiQABar').style.width=(qrate??0)+'%';text('kpiQATotal',m.qa.length);text('kpiQAPass',m.qpass);text('kpiQAFail',m.qa.length-m.qpass);text('kpiMarkdown',m.markdowns);
+ const tbody=$('kpiHistory');tbody.replaceChildren();
+ const entries=m.entries.slice().sort((a,b)=>b.date.localeCompare(a.date)||String(b.createdAt).localeCompare(String(a.createdAt)));
+ if(!entries.length){const row=tbody.insertRow();const td=row.insertCell();td.colSpan=5;td.textContent='No QA or review entries for this cutoff.';td.className='kpi-empty'}
+ for(const e of entries){
+  const tr=tbody.insertRow();
+  for(const v of [label(e.date),e.type==='qa'?'Quality Assurance':'Customer review',e.type==='qa'?e.score+'% · '+(qaPass(e.score)?'Passed':'Failed'):e.good+' good · '+e.bad+' bad',e.type==='qa'?String(e.markdowns)+' markdown(s)':'—']){const td=tr.insertCell();td.textContent=v}
+  const action=tr.insertCell();for(const [name,fn] of [['Edit',()=>open(e.type,e)],['Delete',()=>{if(!ready())return;if(!confirm('Delete this KPI entry?'))return;save(getEntries().filter(x=>x.id!==e.id))}]]){
+   const b=document.createElement('button');b.type='button';b.className='kpi-link';b.textContent=name;b.disabled=!ready();b.addEventListener('click',fn);action.appendChild(b)}
+ }
+ $('kpiAddQA').disabled=!ready();$('kpiAddReview').disabled=!ready();
+ text('kpiSyncHint',ready()?'':'Connect to Firebase to add or edit evaluations.');
+}
+function save(entries){
+ if(!ready())return false;
+ localStorage.setItem(KEY,JSON.stringify(entries));render();return true
+}
+const dialog=$('kpiDialog'),form=$('kpiForm');
+function preview(){
+ const v=$('kpiScore').value,score=Number(v);text('kpiScoreResult',v!==''&&Number.isFinite(score)&&score>=0&&score<=100?(qaPass(score)?'Passed · Counts as 100%':'Failed · Counts as 0%'):'Enter a score from 0 to 100');$('kpiScoreResult').dataset.tone=v!==''&&score>=0&&score<=100?(qaPass(score)?'good':'bad'):'neutral';
+}
+function open(type,e=null){
+ if(!ready())return;editing=e;form.reset();$('kpiEntryType').value=type;
+ const r=range(selected);$('kpiDate').value=e?.date||(today()>=r.start&&today()<=r.end?today():r.end);
+ $('kpiDate').max=today();$('kpiQAFIELDS').hidden=type!=='qa';$('kpiReviewFields').hidden=type!=='review';
+ $('kpiScore').required=type==='qa';$('kpiMarks').required=type==='qa';$('kpiGoodInput').required=type==='review';$('kpiBadInput').required=type==='review';
+ $('kpiScore').disabled=type!=='qa';$('kpiMarks').disabled=type!=='qa';$('kpiGoodInput').disabled=type!=='review';$('kpiBadInput').disabled=type!=='review';
+ $('kpiScore').value=e?.score??100;$('kpiMarks').value=e?.markdowns??0;$('kpiGoodInput').value=e?.good??0;$('kpiBadInput').value=e?.bad??0;
+ text('kpiDialogTitle',(e?'Edit ':'Add ')+(type==='qa'?'QA evaluation':'customer review'));text('kpiFormError','');preview();dialog.showModal();
+}
+$('kpiScore').addEventListener('input',preview);
+$('kpiCloseDialog').onclick=() => dialog.close();$('kpiCancel').onclick=()=>dialog.close();
+form.addEventListener('submit',e=>{
+ e.preventDefault();if(!ready()){text('kpiFormError','Wait for Firebase to connect.');return}
+ const type=$('kpiEntryType').value,date=$('kpiDate').value;
+ if(!day(date)||date>today()){text('kpiFormError','Select a valid evaluation date.');return}
+ let entry={id:editing?.id||crypto.randomUUID(),createdAt:editing?.createdAt||new Date().toISOString(),type,date};
+ if(type==='qa'){
+  const score=Number($('kpiScore').value),markdowns=Number($('kpiMarks').value);
+  if($('kpiScore').value===''||!Number.isFinite(score)||score<0||score>100||!Number.isInteger(markdowns)||markdowns<0){text('kpiFormError','Enter a score from 0–100 and a valid markdown count.');return}
+  Object.assign(entry,{score,markdowns});
+ }else{
+  const good=Number($('kpiGoodInput').value),bad=Number($('kpiBadInput').value);
+  if(!Number.isInteger(good)||!Number.isInteger(bad)||good<0||bad<0||good+bad===0){text('kpiFormError','Enter at least one good or bad review.');return}
+  Object.assign(entry,{good,bad});
+ }
+ selected=month(date);if(save([...getEntries().filter(x=>x.id!==entry.id),entry]))dialog.close();
+});
+$('kpiAddQA').onclick=()=>open('qa');$('kpiAddReview').onclick=()=>open('review');
+$('kpiPrevious').onclick=()=>{selected=shift(selected,-1);render()};$('kpiNext').onclick=()=>{if(selected<month(today())){selected=shift(selected,1);render()}};$('kpiCurrent').onclick=()=>{selected=month(today());render()};
+let queued=false;function schedule(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;if(document.documentElement.dataset.trackerView==='kpi')render()})}
+for(const event of ['tracker-view-changed','firebase-memory-write','ticket-live-sync','ticket-data-updated','ticket-record-saved','attendance-updated','call-attempt-updated','ticket-period-data-updated','ticket-cloud-save','kpi-persistence-ready','storage'])window.addEventListener(event,schedule);
+window.addEventListener('load',schedule);render();
+})();
