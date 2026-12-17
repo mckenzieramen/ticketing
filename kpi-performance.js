@@ -53,7 +53,7 @@ function render(){
  text('kpiPeriod',label(r.start)+' – '+label(r.end));$('kpiNext').disabled=selected>=month(today());
  text('kpiClose',num(closing,' days'));text('kpiCloseScore',pct(scoreClose(closing)));text('kpiRegular',num(mean(m.regular.map(duration)),'d')+' · '+m.regular.length+' tickets');text('kpiMerged',num(mean(m.merged.map(duration)),'d')+' · '+m.merged.length+' tickets');
  text('kpiCalls',num(m.attendance?m.calls/m.attendance:null));text('kpiAttempts',m.calls);text('kpiAttendance',m.attendance+' days');
- text('kpiReview',pct(review));text('kpiGood',m.good);text('kpiBad',m.bad);$('kpiReviewBar').style.width=(review??0)+'%';
+ text('kpiReview',pct(review));text('kpiGood',m.good);text('kpiBad',m.bad);text('kpiReviewTotal',m.good+m.bad);text('kpiGoodRate',pct(review));text('kpiBadRate',pct(rate(m.bad,m.good+m.bad)));text('kpiReviewFormula',m.good+m.bad?m.good+' good ÷ '+(m.good+m.bad)+' total × 100':'No reviews yet · Good ÷ total × 100');$('kpiReviewBar').style.width=(review??0)+'%';$('kpiReviewBar').parentElement.classList.toggle('has-reviews',m.good+m.bad>0);
  text('kpiPickup',pct(scorePickup(m.avgPickup)));text('kpiPassRate',pct(prate));text('kpiPickupAvg',num(m.avgPickup,'s'));text('kpiPickupCount',m.passed+' passed · '+(m.pickups.length-m.passed)+' failed · '+(m.inbound.length-m.pickups.length)+' missing');
  text('kpiQA',pct(qrate));$('kpiQABar').style.width=(qrate??0)+'%';text('kpiQATotal',m.qa.length);text('kpiQAPass',m.qpass);text('kpiQAFail',m.qa.length-m.qpass);text('kpiMarkdown',m.markdowns);
  const tbody=$('kpiHistory');tbody.replaceChildren();
@@ -65,7 +65,7 @@ function render(){
   const action=tr.insertCell();for(const [name,fn] of [['Edit',()=>open(e.type,e)],['Delete',()=>{if(!ready())return;if(!confirm('Delete this KPI entry?'))return;save(getEntries().filter(x=>x.id!==e.id))}]]){
    const b=document.createElement('button');b.type='button';b.className='kpi-link';b.textContent=name;b.disabled=!ready();b.addEventListener('click',fn);action.appendChild(b)}
  }
- $('kpiAddQA').disabled=!ready();$('kpiAddReview').disabled=!ready();
+ $('kpiAddQA').disabled=!ready();for(const id of ['kpiAddReview','kpiAddGood','kpiAddBad'])$(id).disabled=!ready();
  text('kpiSyncHint',ready()?'':'Connect to Firebase to add or edit evaluations.');
 }
 function save(entries){
@@ -76,13 +76,13 @@ const dialog=$('kpiDialog'),form=$('kpiForm');
 function preview(){
  const v=$('kpiScore').value,score=Number(v);text('kpiScoreResult',v!==''&&Number.isFinite(score)&&score>=0&&score<=100?(qaPass(score)?'Passed · Counts as 100%':'Failed · Counts as 0%'):'Enter a score from 0 to 100');$('kpiScoreResult').dataset.tone=v!==''&&score>=0&&score<=100?(qaPass(score)?'good':'bad'):'neutral';
 }
-function open(type,e=null){
+function open(type,e=null,preset=null){
  if(!ready())return;editing=e;form.reset();$('kpiEntryType').value=type;
  const r=range(selected);$('kpiDate').value=e?.date||(today()>=r.start&&today()<=r.end?today():r.end);
  $('kpiDate').max=today();$('kpiQAFIELDS').hidden=type!=='qa';$('kpiReviewFields').hidden=type!=='review';
  $('kpiScore').required=type==='qa';$('kpiMarks').required=type==='qa';$('kpiGoodInput').required=type==='review';$('kpiBadInput').required=type==='review';
  $('kpiScore').disabled=type!=='qa';$('kpiMarks').disabled=type!=='qa';$('kpiGoodInput').disabled=type!=='review';$('kpiBadInput').disabled=type!=='review';
- $('kpiScore').value=e?.score??100;$('kpiMarks').value=e?.markdowns??0;$('kpiGoodInput').value=e?.good??0;$('kpiBadInput').value=e?.bad??0;
+ $('kpiScore').value=e?.score??100;$('kpiMarks').value=e?.markdowns??0;$('kpiGoodInput').value=e?.good??(preset==='good'?1:0);$('kpiBadInput').value=e?.bad??(preset==='bad'?1:0);
  text('kpiDialogTitle',(e?'Edit ':'Add ')+(type==='qa'?'QA evaluation':'customer review'));text('kpiFormError','');preview();dialog.showModal();
 }
 $('kpiScore').addEventListener('input',preview);
@@ -103,7 +103,7 @@ form.addEventListener('submit',e=>{
  }
  selected=month(date);if(save([...getEntries().filter(x=>x.id!==entry.id),entry]))dialog.close();
 });
-$('kpiAddQA').onclick=()=>open('qa');$('kpiAddReview').onclick=()=>open('review');
+$('kpiAddQA').onclick=()=>open('qa');$('kpiAddReview').onclick=()=>open('review');$('kpiAddGood').onclick=()=>open('review',null,'good');$('kpiAddBad').onclick=()=>open('review',null,'bad');
 $('kpiPrevious').onclick=()=>{selected=shift(selected,-1);render()};$('kpiNext').onclick=()=>{if(selected<month(today())){selected=shift(selected,1);render()}};$('kpiCurrent').onclick=()=>{selected=month(today());render()};
 let queued=false;function schedule(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;if(document.documentElement.dataset.trackerView==='kpi')render()})}
 for(const event of ['tracker-view-changed','firebase-memory-write','ticket-live-sync','ticket-data-updated','ticket-record-saved','attendance-updated','call-attempt-updated','ticket-period-data-updated','ticket-cloud-save','kpi-persistence-ready','storage'])window.addEventListener(event,schedule);
