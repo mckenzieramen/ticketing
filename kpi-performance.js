@@ -75,7 +75,7 @@ function render(){
  for(const e of entries){
   const tr=tbody.insertRow();
   const values=[label(e.date),e.type==='qa'?'Quality Assurance':e.type==='ticket-review'?'Ticket review':'Manual customer review',e.type==='qa'?e.score+'% · '+(qaPass(e.score)?'Passed':'Failed'):e.type==='ticket-review'?(e.good?'Good Review':'Bad Review')+' · '+(e.number||'Ticket'):e.good+' good · '+e.bad+' bad',e.type==='qa'?(qaPass(e.score)?'100%':'0%'):'—'];values.forEach((v,i)=>{const td=tr.insertCell();if(i===2&&e.type==='qa'){const badge=document.createElement('span');badge.className='kpi-result-badge';badge.dataset.tone=qaEntryTone(e.score);badge.textContent=v;td.appendChild(badge)}else td.textContent=v})
-  const action=tr.insertCell();if(e.type==='ticket-review'){action.textContent='Change ticket status';continue}for(const [name,fn] of [['Edit',()=>open(e.type,e)],['Delete',()=>{if(!ready())return;if(!confirm('Delete this KPI entry?'))return;save(getEntries().filter(x=>x.id!==e.id))}]]){
+  const action=tr.insertCell();if(e.type==='ticket-review'){action.textContent='Change ticket status';continue}for(const [name,fn] of [['Edit',()=>open(e.type,e)],['Delete',async()=>{if(!ready())return;if(!await TicketDialogs.confirm({title:'Delete KPI entry?',message:'This evaluation or manual review will be removed from your KPI calculation.',detail:label(e.date),tone:'danger',confirmLabel:'Delete entry'}))return;if(!ready())return;save(getEntries().filter(x=>x.id!==e.id))}]]){
    const b=document.createElement('button');b.type='button';b.className='kpi-link';b.textContent=name;b.disabled=!ready();b.addEventListener('click',fn);action.appendChild(b)}
  }
  $('kpiAddQA').disabled=!ready();for(const id of ['kpiAddReview','kpiAddGood','kpiAddBad'])$(id).disabled=!ready();
