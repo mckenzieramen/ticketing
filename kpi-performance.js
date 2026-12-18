@@ -60,8 +60,19 @@ const reviewTone=(good,bad)=>!good&&!bad?'neutral':good>=39*bad?'good':3*good>=3
 const qaEntryTone=score=>!qaPass(score)?'bad':score===80?'warn':'good';
 const qaSummaryTone=(passed,total)=>!total?'neutral':passed===total?'good':5*passed<4*total?'bad':'warn';
 const reviewsNeeded=(good,bad)=>Math.max(0,39*bad-good);
+// Estimated weights from the supplied Voice KPI rubric. Existing detail calculations are unchanged.
+const rubricPoints=(value,minimum,target,weight)=>value==null?null:value<minimum?0:value>=target?weight:value/target*weight;
+const closingRubric=days=>days==null?null:days<=1.5?15:days>=3?0:15*(3-days)/1.5;
+function renderWeighted(m,closing,qrate,review){
+ const calls=m.attendance?m.calls/m.attendance:null,pickup=m.pickups.length&&m.inbound.length?rate(m.passed,m.inbound.length):null;
+ const rows=[['kpiWeightedReview',review,pct(review),rubricPoints(review,85,95,25),25],['kpiWeightedCalls',calls,num(calls),rubricPoints(calls,15,25,20),20],['kpiWeightedPickup',pickup,pct(pickup),rubricPoints(pickup,75,90,20),20],['kpiWeightedClose',closing,num(closing,' d'),closingRubric(closing),15],['kpiWeightedQA',qrate,pct(qrate),rubricPoints(qrate,80,100,20),20]];
+ let sum=0,available=0,known=0;
+ for(const [id,value,actual,points,weight] of rows){const row=$(id);row.querySelector('[data-field=actual]').textContent=actual;row.querySelector('[data-field=points]').textContent=points==null?'—':points.toFixed(2)+' / '+weight;row.dataset.tone=points==null?'neutral':points===weight?'good':points===0?'bad':'warn';if(points!=null){sum+=points;available+=weight;known++}}
+ text('kpiWeightedTotal',known?sum.toFixed(2):'—');text('kpiWeightedDenominator','/ '+(available||100)+' pts');text('kpiScoreCoverage',known===5?'Estimated base score · bonuses excluded':known?known+' of 5 metrics available · partial score':'No performance data for this cutoff');
+}
 function render(){
  const m=metrics(selected),r=range(selected),closing=mean(m.closed.map(duration)),qrate=rate(m.qpass,m.qa.length),review=reviewScore(m.good,m.bad),prate=rate(m.passed,m.pickups.length);
+ renderWeighted(m,closing,qrate,review);
  text('kpiPeriod',label(r.start)+' – '+label(r.end));$('kpiNext').disabled=selected>=month(today());
  text('kpiClose',num(closing,' days'));text('kpiCloseScore',pct(scoreClose(closing)));setStatus('kpiCloseStatus',closingTimeTone(closing),'.kpi-closing-card',{bad:'Over 2.1 days',warn:'Within 2.1 days',good:'Within 1.5 days'});$('kpiCloseScore').closest('.kpi-feature').dataset.tone=performanceTone(scoreClose(closing));text('kpiRegular',num(mean(m.regular.map(duration)),'d')+' · '+m.regular.length+' tickets');text('kpiMerged',num(mean(m.merged.map(duration)),'d')+' · '+m.merged.length+' tickets');
  text('kpiCalls',num(m.attendance?m.calls/m.attendance:null));text('kpiAttempts',m.calls);text('kpiAttendance',m.attendance+' days');root.querySelector('.kpi-calls-card').dataset.tone='neutral';
