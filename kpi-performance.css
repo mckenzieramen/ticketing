@@ -61,3 +61,33 @@
 .kpi-history-head{flex-wrap:wrap}.kpi-history-controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.kpi-history-controls select,.kpi-history-controls input{height:29px;min-height:29px;background:#fffefa;border:1px solid #d9e0d5;border-radius:7px;padding:4px 8px;color:var(--kp-ink);font:550 11px Inter,system-ui,sans-serif;max-width:180px}.kpi-history-controls input{width:145px}
 @media(max-width:580px){.kpi-panel .kpi-metric-trigger{padding:8px 10px!important;font-size:12px;min-height:35px}.kpi-points-meter{display:none}.kpi-panel .kpi-show-all{margin-left:0}.kpi-drill-head{padding:10px;gap:5px}.kpi-drill-points{font-size:11px;padding:5px}.kpi-history-controls input{width:130px}}
 @media(prefers-reduced-motion:reduce){.kpi-score-table tr,.kpi-metric-chevron,.kpi-points-meter i{transition:none}}
+
+/* Compact, read-only KPI forecasting tools. */
+.kpi-panel .kpi-tool-toggle[aria-expanded=true]{background:#e7f1e6;border-color:#afc9b1;color:#204c35}
+.kpi-tool-panel{border:1px solid var(--kp-border);border-radius:12px;background:var(--kp-surface);margin:8px 0;padding:13px 15px;box-shadow:0 2px 8px #203a2d06}
+.kpi-tool-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.kpi-tool-head h3{margin:0;color:var(--kp-ink);font-size:15px;font-weight:750}
+.kpi-tool-head p,.kpi-panel .kpi-tool-note{font-size:11px;margin:3px 0 0;color:var(--kp-muted)}
+.kpi-tool-panel button{min-height:30px;padding:6px 10px;font-size:11px}
+.kpi-sim-summary{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.kpi-sim-summary>div{padding:10px 12px;background:#edf3e9;border:1px solid #dfe7d9;border-radius:9px;display:grid;gap:1px}
+.kpi-sim-summary>div+div{background:#f5f5ef}
+.kpi-sim-summary small,.kpi-sim-summary span{font-size:11px;color:var(--kp-muted)}
+.kpi-sim-summary strong{font-size:23px;line-height:1.4;font-variant-numeric:tabular-nums;color:var(--kp-green)}
+.kpi-tool-rows{border:1px solid #e1e5db;border-radius:9px;overflow:hidden}
+.kpi-sim-row,.kpi-plan-row{display:grid;align-items:center;gap:12px;padding:8px 12px;border-bottom:1px solid #e6ebe0;font-size:12px}
+.kpi-sim-row:last-child,.kpi-plan-row:last-child{border-bottom:0}
+.kpi-sim-row{grid-template-columns:minmax(120px,1fr) minmax(70px,1fr) minmax(100px,.7fr) minmax(80px,.55fr)}
+.kpi-sim-row label{font-weight:650}.kpi-sim-row input[type=range]{width:100%;min-width:0;accent-color:#28573f;padding:0}
+.kpi-sim-number{display:flex;gap:4px;align-items:center;font-size:10px;color:var(--kp-muted)}
+.kpi-tool-panel input[type=number]{min-width:0;width:76px;border:1px solid #d8e0d4;background:#fffefa;color:var(--kp-ink);border-radius:6px;padding:5px 7px;font-size:12px;min-height:29px;font-variant-numeric:tabular-nums}
+.kpi-tool-panel input:invalid{border-color:#bd5552}
+.kpi-tool-result{font-size:11px;text-align:right;justify-self:end;font-variant-numeric:tabular-nums;padding:4px 7px;border-radius:5px;background:#f0f2eb}
+.kpi-tool-panel [data-tone=good]{color:#245d3e}.kpi-tool-panel [data-tone=warn]{color:#a05b0a}.kpi-tool-panel [data-tone=bad]{color:#b63c36}
+.kpi-tool-result[data-tone=good]{background:#e8f2e6}.kpi-tool-result[data-tone=warn]{background:#fcf0dc}.kpi-tool-result[data-tone=bad]{background:#fbe8e5}
+.kpi-plan-controls{display:flex;gap:15px;flex-wrap:wrap;margin-bottom:10px}
+.kpi-plan-controls label{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:650}
+.kpi-plan-row{grid-template-columns:minmax(0,1fr) minmax(0,auto)}
+.kpi-plan-row small{display:block;color:var(--kp-muted);font-size:11px;margin-top:2px}
+.kpi-panel .kpi-tool-note{margin-top:9px}
+@media(max-width:580px){.kpi-tool-panel{padding:10px}.kpi-sim-summary strong{font-size:19px}.kpi-sim-row{grid-template-columns:1fr 1fr;gap:6px}.kpi-sim-row input[type=range]{grid-column:1;grid-row:2}.kpi-sim-number{justify-content:flex-end;grid-column:2;grid-row:2}.kpi-sim-row .kpi-tool-result{grid-column:2;grid-row:1}.kpi-plan-row{gap:6px;padding:8px}.kpi-plan-row .kpi-tool-result{max-width:135px;text-align:right}.kpi-plan-controls{gap:8px}}
