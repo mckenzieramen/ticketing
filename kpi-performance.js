@@ -48,23 +48,24 @@ function metrics(m){
 function text(id,v){$(id).textContent=v}
 let selected=month(today()),editing=null;
 const ready=()=>window.FirebaseTicketPersistence?.isReady?.()===true;
-function setStatus(id,value,target){const el=$(id);el.textContent=value==null?'No data':value>=target?'Target achieved':'Below target';el.dataset.tone=value==null?'neutral':value>=target?'good':'warn'}
+function toneFor(value,pass,strong){return value==null||!Number.isFinite(value)?'neutral':value<pass?'bad':value<strong?'warn':'good'}
+function setStatus(id,value,pass,strong,cardSelector){const el=$(id),tone=toneFor(value,pass,strong);el.textContent=tone==='neutral'?'No data':tone==='bad'?'Below range':tone==='warn'?'Passing range':'Strong performance';el.dataset.tone=tone;root.querySelector(cardSelector).dataset.tone=tone;return tone}
 const reviewsNeeded=(good,bad)=>Math.max(0,19*bad-good);
 function render(){
  const m=metrics(selected),r=range(selected),closing=mean(m.closed.map(duration)),qrate=rate(m.qpass,m.qa.length),review=rate(m.good,m.good+m.bad),prate=rate(m.passed,m.pickups.length);
  text('kpiPeriod',label(r.start)+' – '+label(r.end));$('kpiNext').disabled=selected>=month(today());
- text('kpiClose',num(closing,' days'));text('kpiCloseScore',pct(scoreClose(closing)));setStatus('kpiCloseStatus',scoreClose(closing),100);text('kpiRegular',num(mean(m.regular.map(duration)),'d')+' · '+m.regular.length+' tickets');text('kpiMerged',num(mean(m.merged.map(duration)),'d')+' · '+m.merged.length+' tickets');
+ text('kpiClose',num(closing,' days'));text('kpiCloseScore',pct(scoreClose(closing)));setStatus('kpiCloseStatus',scoreClose(closing),90,100,'.kpi-closing-card');text('kpiRegular',num(mean(m.regular.map(duration)),'d')+' · '+m.regular.length+' tickets');text('kpiMerged',num(mean(m.merged.map(duration)),'d')+' · '+m.merged.length+' tickets');
  text('kpiCalls',num(m.attendance?m.calls/m.attendance:null));text('kpiAttempts',m.calls);text('kpiAttendance',m.attendance+' days');
- text('kpiReview',pct(review));text('kpiGood',m.good);text('kpiBad',m.bad);text('kpiReviewTotal',m.good+m.bad);text('kpiGoodRate',pct(review));text('kpiBadRate',pct(rate(m.bad,m.good+m.bad)));text('kpiReviewFormula',m.good+m.bad?m.good+' good ÷ '+(m.good+m.bad)+' total × 100':'No reviews yet · Good ÷ total × 100');$('kpiReviewBar').style.width=(review??0)+'%';$('kpiReviewBar').parentElement.classList.toggle('has-reviews',m.good+m.bad>0);setStatus('kpiReviewStatus',review,95);const needed=reviewsNeeded(m.good,m.bad);text('kpiRecoveryCount',review==null?'—':needed);text('kpiRecoveryTitle',review==null?'Good reviews needed':needed?'Good reviews needed':'95% target achieved');text('kpiRecoveryNote',review==null?'19 good reviews per bad review':needed?'Additional good reviews to reach 95%':'19 good reviews offset each bad review');$('kpiRecovery').dataset.tone=review==null?'neutral':needed?'warn':'good';
- text('kpiPickup',pct(scorePickup(m.avgPickup)));setStatus('kpiPickupStatus',scorePickup(m.avgPickup),90);$('kpiPickupBar').style.width=(scorePickup(m.avgPickup)??0)+'%';text('kpiPassRate',pct(prate));text('kpiPickupAvg',num(m.avgPickup,'s'));text('kpiPickupCount',m.passed+' passed · '+(m.pickups.length-m.passed)+' failed · '+(m.inbound.length-m.pickups.length)+' missing');
- text('kpiQA',pct(qrate));$('kpiQABar').style.width=(qrate??0)+'%';text('kpiQATotal',m.qa.length);text('kpiQAPass',m.qpass);text('kpiQAFail',m.qa.length-m.qpass);text('kpiMarkdown',m.markdowns);
+ text('kpiReview',pct(review));text('kpiGood',m.good);text('kpiBad',m.bad);text('kpiReviewTotal',m.good+m.bad);text('kpiGoodRate',pct(review));text('kpiBadRate',pct(rate(m.bad,m.good+m.bad)));text('kpiReviewFormula',m.good+m.bad?m.good+' good ÷ '+(m.good+m.bad)+' total × 100':'No reviews yet · Good ÷ total × 100');$('kpiReviewBar').style.width=(review??0)+'%';$('kpiReviewBar').parentElement.classList.toggle('has-reviews',m.good+m.bad>0);setStatus('kpiReviewStatus',review,95,98,'.kpi-review-card');const needed=reviewsNeeded(m.good,m.bad);text('kpiRecoveryCount',review==null?'—':needed);text('kpiRecoveryTitle',review==null?'Good reviews needed':needed?'Good reviews needed':'95% target achieved');text('kpiRecoveryNote',review==null?'19 good reviews per bad review':needed?'Additional good reviews to reach 95%':'19 good reviews offset each bad review');$('kpiRecovery').dataset.tone=toneFor(review,95,98);
+ text('kpiPickup',pct(scorePickup(m.avgPickup)));setStatus('kpiPickupStatus',scorePickup(m.avgPickup),90,95,'.kpi-pickup-card');$('kpiPickupBar').style.width=(scorePickup(m.avgPickup)??0)+'%';text('kpiPassRate',pct(prate));text('kpiPickupAvg',num(m.avgPickup,'s'));text('kpiPickupCount',m.passed+' passed · '+(m.pickups.length-m.passed)+' failed · '+(m.inbound.length-m.pickups.length)+' missing');
+ text('kpiQA',pct(qrate));setStatus('kpiQAStatus',qrate,80,90,'.kpi-qa');$('kpiQABar').style.width=(qrate??0)+'%';text('kpiQATotal',m.qa.length);text('kpiQAPass',m.qpass);text('kpiQAFail',m.qa.length-m.qpass);text('kpiMarkdown',m.markdowns);
  const tbody=$('kpiHistory');tbody.replaceChildren();
  const entries=m.entries.slice().sort((a,b)=>b.date.localeCompare(a.date)||String(b.createdAt).localeCompare(String(a.createdAt)));
  text('kpiHistoryCount',entries.length+' '+(entries.length===1?'entry':'entries'));
  if(!entries.length){const row=tbody.insertRow();const td=row.insertCell();td.colSpan=5;td.textContent='No QA or review entries for this cutoff.';td.className='kpi-empty'}
  for(const e of entries){
   const tr=tbody.insertRow();
-  const values=[label(e.date),e.type==='qa'?'Quality Assurance':'Customer review',e.type==='qa'?e.score+'% · '+(qaPass(e.score)?'Passed':'Failed'):e.good+' good · '+e.bad+' bad',e.type==='qa'?String(e.markdowns)+' markdown(s)':'—'];values.forEach((v,i)=>{const td=tr.insertCell();if(i===2&&e.type==='qa'){const badge=document.createElement('span');badge.className='kpi-result-badge';badge.dataset.tone=qaPass(e.score)?'good':'bad';badge.textContent=v;td.appendChild(badge)}else td.textContent=v})
+  const values=[label(e.date),e.type==='qa'?'Quality Assurance':'Customer review',e.type==='qa'?e.score+'% · '+(qaPass(e.score)?'Passed':'Failed'):e.good+' good · '+e.bad+' bad',e.type==='qa'?String(e.markdowns)+' markdown(s)':'—'];values.forEach((v,i)=>{const td=tr.insertCell();if(i===2&&e.type==='qa'){const badge=document.createElement('span');badge.className='kpi-result-badge';badge.dataset.tone=toneFor(e.score,80,90);badge.textContent=v;td.appendChild(badge)}else td.textContent=v})
   const action=tr.insertCell();for(const [name,fn] of [['Edit',()=>open(e.type,e)],['Delete',()=>{if(!ready())return;if(!confirm('Delete this KPI entry?'))return;save(getEntries().filter(x=>x.id!==e.id))}]]){
    const b=document.createElement('button');b.type='button';b.className='kpi-link';b.textContent=name;b.disabled=!ready();b.addEventListener('click',fn);action.appendChild(b)}
  }
@@ -77,7 +78,7 @@ function save(entries){
 }
 const dialog=$('kpiDialog'),form=$('kpiForm');
 function preview(){
- const v=$('kpiScore').value,score=Number(v);text('kpiScoreResult',v!==''&&Number.isFinite(score)&&score>=0&&score<=100?(qaPass(score)?'Passed · Counts as 100%':'Failed · Counts as 0%'):'Enter a score from 0 to 100');$('kpiScoreResult').dataset.tone=v!==''&&score>=0&&score<=100?(qaPass(score)?'good':'bad'):'neutral';
+ const v=$('kpiScore').value,score=Number(v);text('kpiScoreResult',v!==''&&Number.isFinite(score)&&score>=0&&score<=100?(qaPass(score)?'Passed · Counts as 100%':'Failed · Counts as 0%'):'Enter a score from 0 to 100');$('kpiScoreResult').dataset.tone=v!==''&&score>=0&&score<=100?toneFor(score,80,90):'neutral';
 }
 function open(type,e=null,preset=null){
  if(!ready())return;editing=e;form.reset();$('kpiEntryType').value=type;
