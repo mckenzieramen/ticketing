@@ -43,7 +43,7 @@ function metrics(m){
  const qpass=qa.filter(e=>qaPass(e.score)).length;
  const reviews=entries.filter(e=>e.type==='review');
  const good=reviews.reduce((s,e)=>s+(Number(e.good)||0),0),bad=reviews.reduce((s,e)=>s+(Number(e.bad)||0),0);
- return {rows,attendance,calls:rows.reduce((s,t)=>s+attempts(t),0),inbound,pickups,avgPickup,passed,closed,merged,regular,qa,qpass,good,bad,markdowns:qa.reduce((s,e)=>s+(Number(e.markdowns)||0),0),entries};
+ return {rows,attendance,calls:rows.reduce((s,t)=>s+attempts(t),0),inbound,pickups,avgPickup,passed,closed,merged,regular,qa,qpass,good,bad,entries};
 }
 function text(id,v){$(id).textContent=v}
 let selected=month(today()),editing=null;
@@ -56,7 +56,7 @@ const closingTimeTone=days=>days==null?'neutral':days<=1.5?'good':days<=2.1?'war
 // No invented secondary percentage thresholds for reviews or QA.
 const reviewTone=(good,bad)=>good+bad===0?'neutral':good<19*bad?'bad':good===19*bad?'warn':'good';
 const qaEntryTone=score=>!qaPass(score)?'bad':score===80?'warn':'good';
-const qaSummaryTone=(passed,total)=>!total?'neutral':passed===total?'good':passed===0?'bad':'warn';
+const qaSummaryTone=(passed,total)=>!total?'neutral':passed===total?'good':5*passed<4*total?'bad':'warn';
 const reviewsNeeded=(good,bad)=>Math.max(0,19*bad-good);
 function render(){
  const m=metrics(selected),r=range(selected),closing=mean(m.closed.map(duration)),qrate=rate(m.qpass,m.qa.length),review=rate(m.good,m.good+m.bad),prate=rate(m.passed,m.pickups.length);
@@ -65,14 +65,14 @@ function render(){
  text('kpiCalls',num(m.attendance?m.calls/m.attendance:null));text('kpiAttempts',m.calls);text('kpiAttendance',m.attendance+' days');root.querySelector('.kpi-calls-card').dataset.tone='neutral';
  text('kpiReview',pct(review));text('kpiGood',m.good);text('kpiBad',m.bad);text('kpiReviewTotal',m.good+m.bad);text('kpiGoodRate',pct(review));text('kpiBadRate',pct(rate(m.bad,m.good+m.bad)));text('kpiReviewFormula',m.good+m.bad?m.good+' good ÷ '+(m.good+m.bad)+' total × 100':'No reviews yet · Good ÷ total × 100');$('kpiReviewBar').style.width=(review??0)+'%';$('kpiReviewBar').parentElement.classList.toggle('has-reviews',m.good+m.bad>0);setStatus('kpiReviewStatus',reviewTone(m.good,m.bad),'.kpi-review-card',{warn:'95% target met',good:'Above 95% target'});const needed=reviewsNeeded(m.good,m.bad);text('kpiRecoveryCount',review==null?'—':needed);text('kpiRecoveryTitle',review==null?'Good reviews needed':needed?'Good reviews needed':'95% target achieved');text('kpiRecoveryNote',review==null?'19 good reviews per bad review':needed?'Additional good reviews to reach 95%':'19 good reviews offset each bad review');$('kpiRecovery').dataset.tone=reviewTone(m.good,m.bad);
  text('kpiPickup',pct(scorePickup(m.avgPickup)));setStatus('kpiPickupStatus',performanceTone(scorePickup(m.avgPickup)),'.kpi-pickup-card',{bad:'Below 75% · Failed',warn:'75%+ · Passed',good:'90%+ · Target met'});$('kpiPickupBar').style.width=(scorePickup(m.avgPickup)??0)+'%';text('kpiPassRate',pct(prate));text('kpiPickupAvg',num(m.avgPickup,'s'));text('kpiPickupCount',m.passed+' passed · '+(m.pickups.length-m.passed)+' failed · '+(m.inbound.length-m.pickups.length)+' missing');
- text('kpiQA',pct(qrate));setStatus('kpiQAStatus',qaSummaryTone(m.qpass,m.qa.length),'.kpi-qa',{bad:'All evaluations failed',warn:'Some evaluations failed',good:'All evaluations passed'});$('kpiQABar').style.width=(qrate??0)+'%';text('kpiQATotal',m.qa.length);text('kpiQAPass',m.qpass);text('kpiQAFail',m.qa.length-m.qpass);text('kpiMarkdown',m.markdowns);
+ text('kpiQA',pct(qrate));setStatus('kpiQAStatus',qaSummaryTone(m.qpass,m.qa.length),'.kpi-qa',{bad:'Below 80% · Failed',warn:'80%+ · Passed',good:'100% · All passed'});$('kpiQABar').style.width=(qrate??0)+'%';text('kpiQATotal',m.qa.length);text('kpiQAPass',m.qpass);text('kpiQAFail',m.qa.length-m.qpass);text('kpiQAFormula',m.qa.length?m.qpass+' passed ÷ '+m.qa.length+' evaluations × 100':'Passed evaluations ÷ total evaluations × 100');
  const tbody=$('kpiHistory');tbody.replaceChildren();
  const entries=m.entries.slice().sort((a,b)=>b.date.localeCompare(a.date)||String(b.createdAt).localeCompare(String(a.createdAt)));
  text('kpiHistoryCount',entries.length+' '+(entries.length===1?'entry':'entries'));
  if(!entries.length){const row=tbody.insertRow();const td=row.insertCell();td.colSpan=5;td.textContent='No QA or review entries for this cutoff.';td.className='kpi-empty'}
  for(const e of entries){
   const tr=tbody.insertRow();
-  const values=[label(e.date),e.type==='qa'?'Quality Assurance':'Customer review',e.type==='qa'?e.score+'% · '+(qaPass(e.score)?'Passed':'Failed'):e.good+' good · '+e.bad+' bad',e.type==='qa'?String(e.markdowns)+' markdown(s)':'—'];values.forEach((v,i)=>{const td=tr.insertCell();if(i===2&&e.type==='qa'){const badge=document.createElement('span');badge.className='kpi-result-badge';badge.dataset.tone=qaEntryTone(e.score);badge.textContent=v;td.appendChild(badge)}else td.textContent=v})
+  const values=[label(e.date),e.type==='qa'?'Quality Assurance':'Customer review',e.type==='qa'?e.score+'% · '+(qaPass(e.score)?'Passed':'Failed'):e.good+' good · '+e.bad+' bad',e.type==='qa'?(qaPass(e.score)?'100%':'0%'):'—'];values.forEach((v,i)=>{const td=tr.insertCell();if(i===2&&e.type==='qa'){const badge=document.createElement('span');badge.className='kpi-result-badge';badge.dataset.tone=qaEntryTone(e.score);badge.textContent=v;td.appendChild(badge)}else td.textContent=v})
   const action=tr.insertCell();for(const [name,fn] of [['Edit',()=>open(e.type,e)],['Delete',()=>{if(!ready())return;if(!confirm('Delete this KPI entry?'))return;save(getEntries().filter(x=>x.id!==e.id))}]]){
    const b=document.createElement('button');b.type='button';b.className='kpi-link';b.textContent=name;b.disabled=!ready();b.addEventListener('click',fn);action.appendChild(b)}
  }
@@ -91,9 +91,9 @@ function open(type,e=null,preset=null){
  if(!ready())return;editing=e;form.reset();$('kpiEntryType').value=type;
  const r=range(selected);$('kpiDate').value=e?.date||(today()>=r.start&&today()<=r.end?today():r.end);
  $('kpiDate').max=today();$('kpiQAFIELDS').hidden=type!=='qa';$('kpiReviewFields').hidden=type!=='review';
- $('kpiScore').required=type==='qa';$('kpiMarks').required=type==='qa';$('kpiGoodInput').required=type==='review';$('kpiBadInput').required=type==='review';
- $('kpiScore').disabled=type!=='qa';$('kpiMarks').disabled=type!=='qa';$('kpiGoodInput').disabled=type!=='review';$('kpiBadInput').disabled=type!=='review';
- $('kpiScore').value=e?.score??100;$('kpiMarks').value=e?.markdowns??0;$('kpiGoodInput').value=e?.good??(preset==='good'?1:0);$('kpiBadInput').value=e?.bad??(preset==='bad'?1:0);
+ $('kpiScore').required=type==='qa';$('kpiGoodInput').required=type==='review';$('kpiBadInput').required=type==='review';
+ $('kpiScore').disabled=type!=='qa';$('kpiGoodInput').disabled=type!=='review';$('kpiBadInput').disabled=type!=='review';
+ $('kpiScore').value=e?.score??'';$('kpiGoodInput').value=e?.good??(preset==='good'?1:0);$('kpiBadInput').value=e?.bad??(preset==='bad'?1:0);
  text('kpiDialogTitle',(e?'Edit ':'Add ')+(type==='qa'?'QA evaluation':'customer review'));text('kpiFormError','');preview();dialog.showModal();
 }
 $('kpiScore').addEventListener('input',preview);
@@ -104,9 +104,9 @@ form.addEventListener('submit',e=>{
  if(!day(date)||date>today()){text('kpiFormError','Select a valid evaluation date.');return}
  let entry={id:editing?.id||crypto.randomUUID(),createdAt:editing?.createdAt||new Date().toISOString(),type,date};
  if(type==='qa'){
-  const score=Number($('kpiScore').value),markdowns=Number($('kpiMarks').value);
-  if($('kpiScore').value===''||!Number.isFinite(score)||score<0||score>100||!Number.isInteger(markdowns)||markdowns<0){text('kpiFormError','Enter a score from 0–100 and a valid markdown count.');return}
-  Object.assign(entry,{score,markdowns});
+  const score=Number($('kpiScore').value);
+  if($('kpiScore').value===''||!Number.isFinite(score)||score<0||score>100){text('kpiFormError','Enter a score from 0–100.');return}
+  Object.assign(entry,{score});if(editing&&Object.prototype.hasOwnProperty.call(editing,'markdowns'))entry.markdowns=editing.markdowns;
  }else{
   const good=Number($('kpiGoodInput').value),bad=Number($('kpiBadInput').value);
   if(!Number.isInteger(good)||!Number.isInteger(bad)||good<0||bad<0||good+bad===0){text('kpiFormError','Enter at least one good or bad review.');return}
