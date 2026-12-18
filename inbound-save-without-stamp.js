@@ -12,7 +12,7 @@ const write=t=>{localStorage.setItem(KEY,JSON.stringify(t));window.dispatchEvent
 const toast=msg=>{const el=document.getElementById('toast');if(!el)return;el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),1800)};
 function life(t,status,now){if(status==='Solved'&&t?.status!=='Solved'){const d=new Date(Date.now()+86400000);return{solvedTime:now,expectedClose:fmt(d),closedTime:'',closeReason:''}}if(status==='Merged')return{solvedTime:t?.solvedTime||'',expectedClose:'',closedTime:now,closeReason:'Merged'};if(status==='Closed')return{solvedTime:t?.solvedTime||'',expectedClose:'',closedTime:t?.closedTime||now,closeReason:t?.closeReason||'Closed manually'};if(!['Solved','Merged'].includes(status))return{solvedTime:'',expectedClose:'',closedTime:'',closeReason:''};return{solvedTime:t?.solvedTime||'',expectedClose:t?.expectedClose||'',closedTime:t?.closedTime||'',closeReason:t?.closeReason||''}}
 function clear(){['stampTicket','answerTime'].forEach(id=>{const el=document.getElementById(id);if(el)el.value=''});const call=document.getElementById('stampedTime');if(call){call.value='2026-';call.dataset.utc=''}const s=document.getElementById('stampStatus');if(s)s.value='Open';const box=document.getElementById('pickupResult');if(box){box.className='pickup-result empty';box.innerHTML='<div><span class="bolt">ϟ</span><div><small>Adjusted Pickup Time</small><strong>Waiting for timestamps</strong><em>Enter PH Time of call and UTC Started at.</em></div></div>'}}
-btn.addEventListener('click',e=>{
+btn.addEventListener('click',async e=>{
  const number=(document.getElementById('stampTicket')?.value||'').trim();
  const callInput=(document.getElementById('stampedTime')?.value||'').trim();
  const normalizedCall=clean(callInput);
@@ -33,7 +33,7 @@ btn.addEventListener('click',e=>{
   const effectiveAnswer=answerUTC||t?.answerTime||'';
   if(effectiveCall&&effectiveAnswer)pickup=calcPickup(effectiveCall,effectiveAnswer);
  }
- if(!TicketReview.confirmChange(t,selection))return;const reviewFields=TicketReview.fields(t,selection),lifecycle=life(t,status,now);
+ if(TicketReview.needsConfirmation(t,selection)){const snapshot=JSON.stringify(t||null);if(!await TicketReview.confirmChange(t,selection))return;tickets=read();t=tickets.find(x=>String(x.number||'').toLowerCase()===number.toLowerCase());if(JSON.stringify(t||null)!==snapshot){toast('This ticket changed while you were confirming. Please try again.');return}}const reviewFields=TicketReview.fields(t,selection),lifecycle=life(t,status,now);
  // Store PH call time as Ticket Creation; UTC is only used for pickup calculation.
  const ticketCreation=timeOfCallUTC?timeOfCallPH:(t?.ticketCreation||t?.creation||now);
  if(!t){t={id:crypto.randomUUID(),addedAt:new Date().toISOString(),number,callType:'Inbound Call',creation:ticketCreation,ticketCreation,status,...reviewFields,...lifecycle,pickupSeconds:pickup,pickupMode:'automatic',timeOfCallPH:clean(timeOfCallPH),timeOfCallUTC,answerTime:answerUTC,stampOnly:false};tickets.unshift(t)}
