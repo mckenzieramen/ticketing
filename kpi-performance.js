@@ -63,11 +63,42 @@ const reviewsNeeded=(good,bad)=>Math.max(0,39*bad-good);
 // Estimated weights from the supplied Voice KPI rubric. Existing detail calculations are unchanged.
 const rubricPoints=(value,minimum,target,weight)=>value==null?null:value<minimum?0:value>=target?weight:value/target*weight;
 const closingRubric=days=>days==null?null:days<=1.5?15:days>=3?0:15*(3-days)/1.5;
+
+const metricLabels={review:'Customer review',calls:'UPPD · Calls / attendance',pickup:'20-second pickup rate',closing:'Closing time',qa:'Quality assurance'};
+let activeMetric=null,historyFilter='all',historySearch='',metricBreakdown={};
+const historyMatches=(e,filter,query)=>{
+ if(filter!=='all'&&(filter==='reviews'?e.type==='qa':e.type!==filter))return false;
+ const result=e.type==='qa'?e.score+'% '+(qaPass(e.score)?'passed':'failed'):(e.good||0)+' good '+(e.bad||0)+' bad '+(e.number||'')+(e.type==='ticket-review'?' ticket review':' manual customer review');
+ const hay=[e.date,label(e.date),e.type,result].join(' ').toLowerCase();return !query||hay.includes(query);
+};
+function updateDrill(){
+ const view=$('kpiDetailsView');view.hidden=!activeMetric;view.dataset.mode=activeMetric==='all'?'all':'single';
+ root.querySelectorAll('[data-detail-metric]').forEach(card=>card.hidden=!!activeMetric&&activeMetric!=='all'&&card.dataset.detailMetric!==activeMetric);
+ root.querySelectorAll('.kpi-score-table tr[data-metric]').forEach(row=>{const isActive=activeMetric===row.dataset.metric;row.classList.toggle('is-selected',isActive);row.querySelector('button').setAttribute('aria-expanded',String(isActive||activeMetric==='all'))});
+ $('kpiShowAll').setAttribute('aria-expanded',String(activeMetric==='all'));$('kpiShowAll').textContent=activeMetric==='all'?'Hide metric details':'All metric details';
+ if(!activeMetric)return;
+ const info=metricBreakdown[activeMetric];
+ text('kpiSelectedTitle',activeMetric==='all'?'All metric details':metricLabels[activeMetric]);
+ text('kpiDrillFormula',activeMetric==='all'?'Review the recorded metrics and their supporting counts.':info?.formula||'No recorded data for this cutoff.');
+ text('kpiDrillPoints',info?.points==null?'':info.points.toFixed(2)+' / '+info.weight+' pts');$('kpiDrillPoints').hidden=activeMetric==='all'||info?.points==null;
+}
+function chooseMetric(key){activeMetric=activeMetric===key?null:key;updateDrill()}
 function renderWeighted(m,closing,qrate,review){
  const calls=m.attendance?m.calls/m.attendance:null,pickup=m.pickups.length&&m.inbound.length?rate(m.passed,m.inbound.length):null;
  const rows=[['kpiWeightedReview',review,pct(review),rubricPoints(review,85,95,25),25],['kpiWeightedCalls',calls,num(calls),rubricPoints(calls,15,25,20),20],['kpiWeightedPickup',pickup,pct(pickup),rubricPoints(pickup,75,90,20),20],['kpiWeightedClose',closing,num(closing,' d'),closingRubric(closing),15],['kpiWeightedQA',qrate,pct(qrate),rubricPoints(qrate,80,100,20),20]];
  let sum=0,available=0,known=0;
- for(const [id,value,actual,points,weight] of rows){const row=$(id);row.querySelector('[data-field=actual]').textContent=actual;row.querySelector('[data-field=points]').textContent=points==null?'—':points.toFixed(2)+' / '+weight;row.dataset.tone=points==null?'neutral':points===weight?'good':points===0?'bad':'warn';if(points!=null){sum+=points;available+=weight;known++}}
+ for(const [id,value,actual,points,weight] of rows){const row=$(id);row.querySelector('[data-field=actual]').textContent=actual;row.querySelector('[data-field=point-label]').textContent=points==null?'—':points.toFixed(2)+' / '+weight;row.style.setProperty('--point-fill',(points==null?0:100*points/weight)+'%');row.dataset.tone=points==null?'neutral':points===weight?'good':points===0?'bad':'warn';if(points!=null){sum+=points;available+=weight;known++}}
+ 
+ const formulas={
+ review:review==null?'No reviews recorded.':'('+m.good+' good − '+m.bad+' bad) ÷ '+(m.good+m.bad)+' total × 100 = '+pct(review)+' · '+(review>=95?'Full 25 points':reviewsNeeded(m.good,m.bad)+' more good reviews to reach 95%'),
+ calls:calls==null?'Record attendance to calculate UPPD.':m.calls+' attempts ÷ '+m.attendance+' attendance days = '+num(calls)+' · '+(calls>=25?'Full 20 points':Math.max(0,Math.ceil(25*m.attendance-m.calls))+' additional attempts to reach 25/day at current attendance'),
+ pickup:pickup==null?'No measured inbound pickup times.':m.passed+' within 20s ÷ '+m.inbound.length+' inbound calls = '+pct(pickup)+' · '+(m.inbound.length-m.pickups.length)+' missing pickup time(s) included in denominator',
+ closing:closing==null?'No verified closed or merged tickets.':m.closed.length+' closed / merged tickets · '+num(closing,' days')+' average · '+(closing<=1.5?'Full 15 points':closing>=3?'No weighted points':'15 × (3 − average days) ÷ 1.5'),
+ qa:qrate==null?'No QA evaluations recorded.':m.qpass+' passed ÷ '+m.qa.length+' evaluations × 100 = '+pct(qrate)+' · '+(qrate===100?'Full 20 points':'80% or higher per evaluation counts as passed')
+ };
+ for(const [id,value,actual,points,weight] of rows){const key=$(id).dataset.metric;metricBreakdown[key]={formula:formulas[key],points,weight}}
+ updateDrill();
+
  text('kpiWeightedTotal',known?sum.toFixed(2):'—');text('kpiWeightedDenominator','/ '+(available||100)+' pts');text('kpiScoreCoverage',known===5?'Estimated base score · bonuses excluded':known?known+' of 5 metrics available · partial score':'No performance data for this cutoff');
 }
 function render(){
@@ -80,9 +111,9 @@ function render(){
  text('kpiPickup',pct(scorePickup(m.avgPickup)));setStatus('kpiPickupStatus',performanceTone(scorePickup(m.avgPickup)),'.kpi-pickup-card',{bad:'Below 75% · Failed',warn:'75%+ · Passed',good:'90%+ · Target met'});$('kpiPickupBar').style.width=(scorePickup(m.avgPickup)??0)+'%';text('kpiPassRate',pct(prate));text('kpiPickupAvg',num(m.avgPickup,'s'));text('kpiPickupCount',m.passed+' passed · '+(m.pickups.length-m.passed)+' failed · '+(m.inbound.length-m.pickups.length)+' missing');
  text('kpiQA',pct(qrate));setStatus('kpiQAStatus',qaSummaryTone(m.qpass,m.qa.length),'.kpi-qa',{bad:'Below 80% · Failed',warn:'80%+ · Passed',good:'100% · All passed'});$('kpiQABar').style.width=(qrate??0)+'%';text('kpiQATotal',m.qa.length);text('kpiQAPass',m.qpass);text('kpiQAFail',m.qa.length-m.qpass);text('kpiQAFormula',m.qa.length?m.qpass+' passed ÷ '+m.qa.length+' evaluations × 100':'Passed evaluations ÷ total evaluations × 100');
  const tbody=$('kpiHistory');tbody.replaceChildren();
- const entries=m.entries.slice().sort((a,b)=>b.date.localeCompare(a.date)||String(b.createdAt).localeCompare(String(a.createdAt)));
- text('kpiHistoryCount',entries.length+' '+(entries.length===1?'entry':'entries'));
- if(!entries.length){const row=tbody.insertRow();const td=row.insertCell();td.colSpan=5;td.textContent='No QA or review entries for this cutoff.';td.className='kpi-empty'}
+ const entries=m.entries.filter(e=>historyMatches(e,historyFilter,historySearch)).sort((a,b)=>b.date.localeCompare(a.date)||String(b.createdAt).localeCompare(String(a.createdAt)));
+ text('kpiHistoryCount',historyFilter==='all'&&!historySearch?entries.length+' '+(entries.length===1?'entry':'entries'):entries.length+' of '+m.entries.length+' entries');
+ if(!entries.length){const row=tbody.insertRow();const td=row.insertCell();td.colSpan=5;td.textContent=historyFilter==='all'&&!historySearch?'No QA or review entries for this cutoff.':'No entries match your filters.';td.className='kpi-empty'}
  for(const e of entries){
   const tr=tbody.insertRow();
   const values=[label(e.date),e.type==='qa'?'Quality Assurance':e.type==='ticket-review'?'Ticket review':'Manual customer review',e.type==='qa'?e.score+'% · '+(qaPass(e.score)?'Passed':'Failed'):e.type==='ticket-review'?(e.good?'Good Review':'Bad Review')+' · '+(e.number||'Ticket'):e.good+' good · '+e.bad+' bad',e.type==='qa'?(qaPass(e.score)?'100%':'0%'):'—'];values.forEach((v,i)=>{const td=tr.insertCell();if(i===2&&e.type==='qa'){const badge=document.createElement('span');badge.className='kpi-result-badge';badge.dataset.tone=qaEntryTone(e.score);badge.textContent=v;td.appendChild(badge)}else td.textContent=v})
@@ -127,6 +158,9 @@ form.addEventListener('submit',e=>{
  }
  selected=month(date);if(save([...getEntries().filter(x=>x.id!==entry.id),entry]))dialog.close();
 });
+root.querySelectorAll('.kpi-score-table tr[data-metric]').forEach(row=>row.addEventListener('click',e=>{if(e.target.closest('a,input,select'))return;chooseMetric(row.dataset.metric)}));
+$('kpiShowAll').onclick=()=>chooseMetric('all');$('kpiHideDetails').onclick=()=>{const key=activeMetric;activeMetric=null;updateDrill();const trigger=key==='all'?$('kpiShowAll'):root.querySelector('.kpi-metric-trigger[data-metric="'+key+'"]');trigger?.focus()};
+$('kpiHistoryFilter').onchange=e=>{historyFilter=e.target.value;render()};$('kpiHistorySearch').oninput=e=>{historySearch=e.target.value.trim().toLowerCase();render()};
 $('kpiAddQA').onclick=()=>open('qa');$('kpiAddReview').onclick=()=>open('review');$('kpiAddGood').onclick=()=>open('review',null,'good');$('kpiAddBad').onclick=()=>open('review',null,'bad');
 $('kpiPrevious').onclick=()=>{selected=shift(selected,-1);render()};$('kpiNext').onclick=()=>{if(selected<month(today())){selected=shift(selected,1);render()}};$('kpiCurrent').onclick=()=>{selected=month(today());render()};
 let queued=false;function schedule(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;if(document.documentElement.dataset.trackerView==='kpi')render()})}
