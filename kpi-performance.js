@@ -83,6 +83,58 @@ function updateDrill(){
  text('kpiDrillPoints',info?.points==null?'':info.points.toFixed(2)+' / '+info.weight+' pts');$('kpiDrillPoints').hidden=activeMetric==='all'||info?.points==null;
 }
 function chooseMetric(key){activeMetric=activeMetric===key?null:key;updateDrill()}
+
+const simKeys=['review','calls','pickup','closing','qa'];
+const simWeights=[25,20,20,15,20];
+let toolSnapshot=null,simCutoff=null,simDirty=false,simActual=[];
+const simPoints=(key,value)=>key==='review'?rubricPoints(value,85,95,25):key==='calls'?rubricPoints(value,15,25,20):key==='pickup'?rubricPoints(value,75,90,20):key==='closing'?closingRubric(value):rubricPoints(value,80,100,20);
+function toolNumber(id,min,max=Infinity){const field=$(id),v=Number(field.value);return field.value!==''&&Number.isFinite(v)&&v>=min&&v<=max?v:null}
+function scoreScenario(values){let sum=0,weight=0;const points=values.map((v,i)=>simPoints(simKeys[i],v));points.forEach((v,i)=>{if(v!=null){sum+=v;weight+=simWeights[i]}});return {sum,weight,points}}
+const scenarioLabel=s=>s.weight?s.sum.toFixed(2)+' / '+s.weight+' pts':'—';
+function syncRange(key,value){const slider=$('kpiRange-'+key);if(value!=null&&value>Number(slider.max))slider.max=Math.ceil(value);slider.value=value??0}
+function setScenario(values){simKeys.forEach((key,i)=>{const value=values[i];$('kpiSim-'+key).value=value==null?'':String(value);syncRange(key,value)});renderScenario()}
+function renderScenario(){
+ const values=simKeys.map(key=>toolNumber('kpiSim-'+key,0,['review','pickup','qa'].includes(key)?100:Infinity));
+ const s=scoreScenario(values),a=scoreScenario(simActual);
+ text('kpiSimTotal',scenarioLabel(s));text('kpiSimActual',scenarioLabel(a));
+ const comparable=s.weight>0&&s.points.every((v,i)=>(v==null)===(a.points[i]==null));
+ const delta=s.sum-a.sum;
+ text('kpiSimDelta',comparable?(Math.abs(delta)<.005?'No change':(delta>0?'+':'')+delta.toFixed(2)+' pts vs actual'):'Compare matching metrics');
+ $('kpiSimDelta').dataset.tone=comparable?(delta>.005?'good':delta<-.005?'bad':'neutral'):'neutral';
+ text('kpiSimCoverage',s.weight&&s.weight<100?'Partial score · '+s.points.filter(v=>v!=null).length+' of 5 metrics':s.weight===100?'All five metrics included':'Enter a metric to simulate');
+ simKeys.forEach((key,i)=>{const p=s.points[i],el=$('kpiSimPoints-'+key);el.textContent=p==null?'—':p.toFixed(2)+' / '+simWeights[i];el.dataset.tone=p==null?'neutral':p===simWeights[i]?'good':p===0?'bad':'warn'});
+}
+const ceilNeed=x=>Math.max(0,Math.ceil(x-1e-9));
+const qaNeeded=(pass,total,target)=>ceilNeed((target*total-pass)/(1-target));
+function planRow(key,result,detail,tone){text('kpiPlanResult-'+key,result);text('kpiPlanDetail-'+key,detail);$('kpiPlanResult-'+key).dataset.tone=tone}
+function renderPlanner(){
+ if(!toolSnapshot)return;
+ const {m,closing}=toolSnapshot;const extra=toolNumber('kpiPlanDays',0,31),future=toolNumber('kpiPlanClosing',0,1.49);
+ const g=m.good+m.bad?reviewsNeeded(m.good,m.bad):1;
+ planRow('review',g?g+' good review'+(g===1?'':'s')+' needed':'Target achieved',m.good+' good · '+m.bad+' bad · 95% target',g?'warn':'good');
+ if(extra==null||!Number.isInteger(extra))planRow('calls','Enter valid workdays','Use an integer from 0 to 31.','neutral');
+ else if(!m.attendance&&!extra)planRow('calls','Add workdays','Attendance is required to calculate UPPD.','neutral');
+ else{const n=ceilNeed(25*(m.attendance+extra)-m.calls);planRow('calls',n?n+' call attempts needed':'Target achieved',m.calls+' attempts · '+(m.attendance+extra)+' planned total workdays · 25/day target',n?'warn':'good')}
+ const p=m.inbound.length?Math.max(m.pickups.length?0:1,9*m.inbound.length-10*m.passed):1;
+ planRow('pickup',p?p+' fast pickup'+(p===1?'':'s')+' needed':'Target achieved',m.passed+' within 20s of '+m.inbound.length+' inbound · assumes all new calls answered within 20s',p?'warn':'good');
+ if(future==null)planRow('closing','Enter valid average','Use a future average of 0–1.49 days.','neutral');
+ else{const n=closing==null?1:ceilNeed((closing-1.5)*m.closed.length/(1.5-future));planRow('closing',n?n+' closed ticket'+(n===1?'':'s')+' needed':'Target achieved',m.closed.length+' closed / merged · '+num(closing,' days')+' current average · future '+future+' d average',n?'warn':'good')}
+ const total=m.qa.length,pass=m.qpass;
+ if(!total)planRow('qa','1 passing QA needed','An individual score of 80% or above is a pass.','warn');
+ else if(pass===total)planRow('qa','Target achieved',pass+' of '+total+' passed · 100% target','good');
+ else {const n80=qaNeeded(pass,total,.8),n90=qaNeeded(pass,total,.9);planRow('qa',n80?n80+' passes to reach 80%':n90?n90+' passes to reach 90%':'90% milestone achieved',pass+' of '+total+' passed · 100% cannot be reached by adding passes alone'+(n80||n90?' · '+n90+' passes to 90%':''),'warn')}
+}
+function refreshTools(m,closing,qrate,review,calls,pickup){
+ toolSnapshot={m,closing};simActual=[review,calls,pickup,closing,qrate];
+ if(simCutoff!==selected){simCutoff=selected;simDirty=false;$('kpiPlanDays').value='0';$('kpiPlanClosing').value='0.5'}
+ if(!simDirty)setScenario(simActual);else renderScenario();renderPlanner();
+}
+function bindToolToggle(name){const button=$('kpi'+name+'Toggle'),panel=$('kpi'+name+'Panel');button.onclick=()=>{panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden))}}
+bindToolToggle('Simulator');bindToolToggle('Planner');
+$('kpiSimulatorReset').onclick=()=>{simDirty=false;setScenario(simActual)};
+simKeys.forEach(key=>{$('kpiSim-'+key).addEventListener('input',()=>{simDirty=true;syncRange(key,toolNumber('kpiSim-'+key,0,['review','pickup','qa'].includes(key)?100:Infinity));renderScenario()});$('kpiRange-'+key).addEventListener('input',e=>{simDirty=true;$('kpiSim-'+key).value=e.target.value;renderScenario()})});
+$('kpiPlanDays').addEventListener('input',renderPlanner);$('kpiPlanClosing').addEventListener('input',renderPlanner);
+
 function renderWeighted(m,closing,qrate,review){
  const calls=m.attendance?m.calls/m.attendance:null,pickup=m.pickups.length&&m.inbound.length?rate(m.passed,m.inbound.length):null;
  const rows=[['kpiWeightedReview',review,pct(review),rubricPoints(review,85,95,25),25],['kpiWeightedCalls',calls,num(calls),rubricPoints(calls,15,25,20),20],['kpiWeightedPickup',pickup,pct(pickup),rubricPoints(pickup,75,90,20),20],['kpiWeightedClose',closing,num(closing,' d'),closingRubric(closing),15],['kpiWeightedQA',qrate,pct(qrate),rubricPoints(qrate,80,100,20),20]];
@@ -98,6 +150,7 @@ function renderWeighted(m,closing,qrate,review){
  };
  for(const [id,value,actual,points,weight] of rows){const key=$(id).dataset.metric;metricBreakdown[key]={formula:formulas[key],points,weight}}
  updateDrill();
+ refreshTools(m,closing,qrate,review,calls,pickup);
 
  text('kpiWeightedTotal',known?sum.toFixed(2):'—');text('kpiWeightedDenominator','/ '+(available||100)+' pts');text('kpiScoreCoverage',known===5?'Estimated base score · bonuses excluded':known?known+' of 5 metrics available · partial score':'No performance data for this cutoff');
 }
