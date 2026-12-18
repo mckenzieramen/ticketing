@@ -64,13 +64,13 @@ function renderArchiveManager(){
 function openArchiveManager(){renderArchiveManager();archiveManager.querySelector('.archive-manager-status').textContent='';archiveManager.querySelector('.archive-manager-retry').hidden=true;archiveManager.classList.add('open')}
 function closeArchiveManager(){if(!pendingArchiveDelete)archiveManager.classList.remove('open')}
 archiveManager.querySelector('.archive-manager-close').addEventListener('click',closeArchiveManager);
-archiveManager.addEventListener('click',e=>{
+archiveManager.addEventListener('click',async e=>{
   if(e.target===archiveManager)closeArchiveManager();
   const button=e.target.closest('[data-archive-delete]');if(!button||pendingArchiveDelete)return;
   const key=button.dataset.archiveDelete,archives=archiveData(),archive=archives[key];if(!archive)return;
   const count=list(archive.tickets).length;
-  if(!window.confirm(`Permanently delete ${rangeLabel(dayOf(archive.periodStart)||dayOf(archive.archivedAt),dayOf(archive.periodEnd)||resetDay(archive.archivedAt))} with ${count} archived tickets? Current tickets will not be affected.`))return;
-  delete archives[key];localStorage.setItem(ARCHIVE_KEY,JSON.stringify(archives));
+  if(!await TicketDialogs.confirm({title:'Delete archived cutoff?',message:'This archive will be permanently removed. Current tickets will not be affected.',detail:rangeLabel(dayOf(archive.periodStart)||dayOf(archive.archivedAt),dayOf(archive.periodEnd)||resetDay(archive.archivedAt))+' · '+count+' tickets',tone:'danger',confirmLabel:'Delete archive'}))return;
+  const latest=archiveData();if(!latest[key]||JSON.stringify(latest[key])!==JSON.stringify(archive))return;delete latest[key];localStorage.setItem(ARCHIVE_KEY,JSON.stringify(latest));
   pendingArchiveDelete=true;archiveManager.querySelector('.archive-manager-status').textContent='Saving archive deletion to Firebase…';
   void window.FirebaseTicketPersistence?.retrySave();
 });
