@@ -26,9 +26,12 @@ btn.addEventListener('click',async e=>{
  if(t&&t.callType!=='Inbound Call'){toast('This ticket already exists as an Outbound Call.');return}
  const now=fmt(new Date()),answerUTC=answerRaw?clean(answerRaw):'',timeOfCallUTC=timeOfCallPH?phToUTC(timeOfCallPH):'';
  if(timeOfCallPH&&!timeOfCallUTC){toast('Use a valid PH Time of call: 2026-MM-DD HH:mm:ss');return}
+ const manual=document.getElementById('pickupCalcMode')?.value==='manual';
  let pickup=null;
+ if(manual){const m=document.getElementById('manualPickupMinutes')?.value,s=document.getElementById('manualPickupSeconds')?.value;if(m===''||s===''||!Number.isInteger(+m)||!Number.isInteger(+s)||+m<0||+s<0||+s>59){toast('Enter valid minutes and seconds (0–59).');return}pickup=+m*60+ +s;}
+
  // If timestamps are entered separately, combine the newly entered value with its existing counterpart.
- if(timeOfCallUTC||answerUTC){
+ if(!manual&&(timeOfCallUTC||answerUTC)){
   const effectiveCall=timeOfCallUTC||t?.timeOfCallUTC||'';
   const effectiveAnswer=answerUTC||t?.answerTime||'';
   if(effectiveCall&&effectiveAnswer)pickup=calcPickup(effectiveCall,effectiveAnswer);
@@ -36,9 +39,9 @@ btn.addEventListener('click',async e=>{
  if(TicketReview.needsConfirmation(t,selection)){const snapshot=JSON.stringify(t||null);if(!await TicketReview.confirmChange(t,selection))return;tickets=read();t=tickets.find(x=>String(x.number||'').toLowerCase()===number.toLowerCase());if(JSON.stringify(t||null)!==snapshot){toast('This ticket changed while you were confirming. Please try again.');return}}const reviewFields=TicketReview.fields(t,selection),lifecycle=life(t,status,now);
  // Store PH call time as Ticket Creation; UTC is only used for pickup calculation.
  const ticketCreation=timeOfCallUTC?timeOfCallPH:(t?.ticketCreation||t?.creation||now);
- if(!t){t={id:crypto.randomUUID(),addedAt:new Date().toISOString(),number,callType:'Inbound Call',creation:ticketCreation,ticketCreation,status,...reviewFields,...lifecycle,pickupSeconds:pickup,pickupMode:'automatic',timeOfCallPH:clean(timeOfCallPH),timeOfCallUTC,answerTime:answerUTC,stampOnly:false};tickets.unshift(t)}
- else{Object.assign(t,{number,callType:'Inbound Call',status,...reviewFields,...lifecycle,ticketCreation,creation:ticketCreation,timeOfCallPH:timeOfCallPH?clean(timeOfCallPH):(t.timeOfCallPH||''),timeOfCallUTC:timeOfCallUTC||(t.timeOfCallUTC||''),answerTime:answerUTC||t.answerTime||'',pickupSeconds:pickup??t.pickupSeconds??null,pickupMode:pickup!==null?'automatic':t.pickupMode,stampOnly:false})}
- write(tickets);clear();
+ if(!t){t={id:crypto.randomUUID(),addedAt:new Date().toISOString(),number,callType:'Inbound Call',creation:ticketCreation,ticketCreation,status,...reviewFields,...lifecycle,pickupSeconds:pickup,pickupMode:manual?'manual':'automatic',timeOfCallPH:clean(timeOfCallPH),timeOfCallUTC,answerTime:answerUTC,stampOnly:false};tickets.unshift(t)}
+ else{Object.assign(t,{number,callType:'Inbound Call',status,...reviewFields,...lifecycle,ticketCreation,creation:ticketCreation,timeOfCallPH:timeOfCallPH?clean(timeOfCallPH):(t.timeOfCallPH||''),timeOfCallUTC:timeOfCallUTC||(t.timeOfCallUTC||''),answerTime:answerUTC||t.answerTime||'',pickupSeconds:pickup??t.pickupSeconds??null,pickupMode:pickup!==null?(manual?'manual':'automatic'):t.pickupMode,stampOnly:false})}
+ write(tickets);clear();if(manual){document.getElementById('manualPickupMinutes').value='';document.getElementById('manualPickupSeconds').value='';window.calculatePickup?.();}
  if(pickup!==null)toast(`Inbound saved. Adjusted Pickup Time: ${pickup} seconds.`);
  else if(timeOfCallPH)toast('Inbound saved. Ticket Creation set to PH Time of call.');
  else toast('Inbound information saved.');
