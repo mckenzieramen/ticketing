@@ -28,7 +28,7 @@ const RECOVERY_KEY='tts.lastVerifiedState.v1';
 let accountReady=false, accountUid=null;
 function retainVerifiedState(user,state){try{localStorage.setItem(RECOVERY_KEY,JSON.stringify({uid:user.uid,values:sanitizeState(state),savedAt:new Date().toISOString()}))}catch(e){console.warn('Unable to retain verified fallback snapshot',e)}}
 function cachedVerifiedState(user){try{const x=JSON.parse(localStorage.getItem(RECOVERY_KEY)||'null');return x?.uid===user.uid&&x.values?sanitizeState(x.values):null}catch{return null}}
-function explainFirebaseError(e){return e?.code==='permission-denied'?'Firebase access denied':e?.code==='unavailable'||/offline|unavailable|deadline/i.test(String(e?.message||''))?'Firebase offline — retry when connected':'Firebase connection error'}
+function explainFirebaseError(e){return e?.code==='resource-exhausted'?'Firebase quota reached — retrying later':e?.code==='permission-denied'?'Firebase access denied':e?.code==='unavailable'||/offline|unavailable|deadline/i.test(String(e?.message||''))?'Firebase offline — retry when connected':'Firebase connection error'}
 
 function error(msg){errorBox.textContent=msg;errorBox.style.display='block'}
 function emptyValue(key){if(key==='premiumTicketTracker.activeMonth.v1'||key==='premiumTicketTracker.periodStart.v1')return '';if(key===DELETED_KEY)return '[]';return key.includes('monthlyArchives')?'{}':'[]'}
@@ -49,7 +49,7 @@ function hasStateData(state){return KEYS.some(k=>k!==DELETED_KEY&&meaningfulRaw(
 function notifyDashboard(user,reason='firebase-sync'){window.dispatchEvent(new CustomEvent('ticket-live-sync',{detail:{reason}}));sessionStorage.setItem('tts.firebaseHydrated.'+user.uid,'1')}
 const stateRef=user=>doc(db,'users',user.uid,'data','appState');
 
-let hydrating=false,saving=false,unsubscribe=null,lastSerialized='',pendingState=null,saveAgain=false,saveTimer=0;
+let hydrating=false,saving=false,unsubscribe=null,lastSerialized='',pendingState=null,saveAgain=false,saveTimer=0,writeRetryTimer=0,writeRetryDelay=3000;
 function serialize(state){const clean=sanitizeState(state);return JSON.stringify(KEYS.map(k=>[k,clean[k]??emptyValue(k)]))}
 function applyCache(user,state){
  const localDeleted=localStorage.getItem(OWNER_KEY)===user.uid?deletedSet(localState()):new Set();
@@ -86,7 +86,24 @@ async function saveState(user,state=localState()){
   retainVerifiedState(user,clean);reportSave('saved',clean);window.dispatchEvent(new CustomEvent('firebase-data-saved'));return true
  }catch(error){reportSave('error',clean);throw error}finally{saving=false}
 }
-async function flushSave(user){if(!user||hydrating||!accountReady||accountUid!==user.uid)return false;pendingState=localState();if(saving){saveAgain=true;return}do{saveAgain=false;const state=pendingState;pendingState=null;try{await saveState(user,state)}catch(e){console.error(e);if(sync)sync.textContent=explainFirebaseError(e);return false}if(pendingState)saveAgain=true}while(saveAgain&&auth.currentUser?.uid===user.uid);return true}
+function scheduleWriteRetry(user,error){
+ clearTimeout(writeRetryTimer);
+ if(error?.code==='permission-denied'||auth.currentUser?.uid!==user.uid)return;
+ writeRetryTimer=setTimeout(()=>{writeRetryTimer=0;if(auth.currentUser?.uid===user.uid&&accountReady)void flushSave(user)},writeRetryDelay);
+ writeRetryDelay=Math.min(writeRetryDelay*2,120000);
+}
+async function flushSave(user){
+ if(!user||hydrating||!accountReady||accountUid!==user.uid)return false;
+ pendingState=localState();if(saving){saveAgain=true;return false}
+ clearTimeout(writeRetryTimer);writeRetryTimer=0;
+ do{
+  saveAgain=false;const state=pendingState;pendingState=null;
+  try{if(!await saveState(user,state))return false;writeRetryDelay=3000}
+  catch(e){if(auth.currentUser?.uid!==user.uid)return false;pendingState=localState();if(sync)sync.textContent=explainFirebaseError(e);scheduleWriteRetry(user,e);return false}
+  if(pendingState)saveAgain=true;
+ }while(saveAgain&&auth.currentUser?.uid===user.uid);
+ return true;
+}
 function queueSave(user){if(!user||!accountReady||accountUid!==user.uid)return;clearTimeout(saveTimer);saveTimer=setTimeout(()=>{saveTimer=0;if(!auth.currentUser||auth.currentUser.uid!==user.uid||!accountReady)return;pendingState=localState();void flushSave(user)},120)}
 async function migrateIfNeeded(user){
  const canonical=await getDocFromServer(stateRef(user));
@@ -152,7 +169,7 @@ async function permanentlyDeleteTicket(id){
  notifyDashboard(user,'firebase-ticket-delete');
  return true
 }
-window.FirebaseTicketPersistence={retrySave:()=>flushSave(auth.currentUser),deleteTicket:permanentlyDeleteTicket,deletedIds:()=>[...deletedSet(localState())],isReady:()=>accountReady&&accountUid===auth.currentUser?.uid,accountId:()=>auth.currentUser?.uid||null};
+window.FirebaseTicketPersistence={retrySave:()=>flushSave(auth.currentUser),deleteTicket:permanentlyDeleteTicket,deletedIds:()=>[...deletedSet(localState())],isReady:()=>accountReady&&accountUid===auth.currentUser?.uid,accountId:()=>auth.currentUser?.uid||null,getIdToken:()=>auth.currentUser?.getIdToken()||Promise.resolve(null)};
 
 const original=Storage.prototype.setItem;
 Storage.prototype.setItem=function(k,v){
@@ -175,5 +192,5 @@ form.addEventListener('submit',async e=>{e.preventDefault();errorBox.style.displ
 logout?.addEventListener('click',async()=>{clearTimeout(saveTimer);try{if(auth.currentUser)await flushSave(auth.currentUser)}catch(e){console.error(e)}if(unsubscribe){unsubscribe();unsubscribe=null}accountReady=false;accountUid=null;if(auth.currentUser)sessionStorage.removeItem('tts.firebaseHydrated.'+auth.currentUser.uid);password.value='';email.value='';remember.checked=false;await signOut(auth)});
 let retryTimer=0,loadingAccount=false,retryDelay=2000;
 function retryAccount(user){if(!user||auth.currentUser?.uid!==user.uid||loadingAccount||accountReady)return;clearTimeout(retryTimer);loadingAccount=true;loadAccount(user).then(()=>{retryDelay=2000}).catch(e=>{window.TicketRecordsLoading?.fail();console.error('Firebase account load failed',e);if(sync)sync.textContent='Offline — reconnecting…';if(auth.currentUser?.uid===user.uid){retryTimer=setTimeout(()=>retryAccount(user),retryDelay);retryDelay=Math.min(retryDelay*2,30000)}}).finally(()=>{loadingAccount=false;if(auth.currentUser&&auth.currentUser.uid!==user.uid)retryAccount(auth.currentUser)})}
-window.addEventListener('online',()=>retryAccount(auth.currentUser));
-onAuthStateChanged(auth,user=>{window.dispatchEvent(new CustomEvent('owl-account-changed'));clearTimeout(retryTimer);retryDelay=2000;gate.classList.remove('tts-checking');if(!user){accountReady=false;accountUid=null;clearTimeout(saveTimer);if(unsubscribe){unsubscribe();unsubscribe=null}gate.classList.remove('hidden');email.value='';password.value='';remember.checked=false;if(logout)logout.hidden=true;if(sync)sync.textContent='';return}gate.classList.add('hidden');if(logout)logout.hidden=false;const profile=document.querySelector('.profile strong');if(profile)profile.textContent=user.email||'User';retryAccount(user)});
+window.addEventListener('online',()=>{if(accountReady&&auth.currentUser&&pendingState)void flushSave(auth.currentUser);else retryAccount(auth.currentUser)});
+onAuthStateChanged(auth,user=>{if(!user||accountUid!==user.uid){clearTimeout(writeRetryTimer);writeRetryTimer=0;writeRetryDelay=3000;pendingState=null;}window.dispatchEvent(new CustomEvent('owl-account-changed'));clearTimeout(retryTimer);retryDelay=2000;gate.classList.remove('tts-checking');if(!user){accountReady=false;accountUid=null;clearTimeout(saveTimer);if(unsubscribe){unsubscribe();unsubscribe=null}gate.classList.remove('hidden');email.value='';password.value='';remember.checked=false;if(logout)logout.hidden=true;if(sync)sync.textContent='';return}gate.classList.add('hidden');if(logout)logout.hidden=false;const profile=document.querySelector('.profile strong');if(profile)profile.textContent=user.email||'User';retryAccount(user)});

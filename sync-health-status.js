@@ -11,6 +11,8 @@ window.addEventListener('firebase-data-saved',()=>state('Saved ✓','Last synced
 window.addEventListener('ticket-live-sync',()=>state('Firebase Live','Synced '+time(),'saved'));
 window.addEventListener('offline',()=>state('Offline','Changes waiting','error'));
 window.addEventListener('online',()=>state('Reconnecting…','Internet restored'));
-setTimeout(()=>{if(navigator.onLine)state('Firebase Live','Monitoring sync','saved');else state('Offline','Changes waiting','error')},1400);
+window.addEventListener('kpi-persistence-ready',()=>state('Firebase Live','Account loaded','saved'));
+window.addEventListener('ticket-cloud-save',e=>{const phase=e.detail?.phase;if(phase==='saving')state('Saving…','Changes in progress');if(phase==='error')state('Sync pending','Local changes retained','error');if(phase==='saved')state('Saved ✓','Last synced '+time(),'saved')});
+setTimeout(()=>{if(!navigator.onLine)state('Offline','Connection unavailable','error');else if(window.FirebaseTicketPersistence?.isReady?.())state('Firebase Live','Account loaded','saved');else state('Checking…','Waiting for account')},1400);
 })();
 (()=>{if(document.querySelector('script[data-edit-guide]'))return;const s=document.createElement('script');s.src='edit-modal-guided-tutorial.js?v=20261102-guided-v1';s.dataset.editGuide='1';document.head.appendChild(s)})();

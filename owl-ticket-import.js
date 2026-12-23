@@ -3,8 +3,8 @@ const $=id=>document.getElementById(id), key='premiumTicketTracker.v1';
 const panel=document.querySelector('.stamp-panel .panel-body'); if(!panel)return;
 const section=document.createElement('section');
 section.style.cssText='padding:12px;border:1px solid #dbe5ee;border-radius:12px;margin-bottom:14px;background:#f8fafc';
-section.innerHTML='<label style="display:block;font-weight:700;margin-bottom:6px" for="owlShareLink">OWL ticket link</label><div style="display:flex;gap:8px;align-items:center"><input id="owlShareLink" autocomplete="off" spellcheck="false" type="password" placeholder="Paste OWL share link" style="flex:1;min-width:0"><button id="owlImportButton" class="primary" type="button" style="white-space:nowrap">Analyze</button></div><p class="helper" style="margin:8px 0 0">Analyzes official OWL timestamps immediately. Auto-saves when your Firebase account is ready. Target ≤20s.</p><div id="owlImportResult" role="status" aria-live="polite" style="font-size:13px;margin-top:8px;overflow-wrap:anywhere"></div>';
-panel.prepend(section);
+section.innerHTML='<label style="display:block;font-weight:700;margin-bottom:6px" for="owlShareLink">OWL ticket link</label><div style="display:flex;gap:8px;align-items:center"><input id="owlShareLink" autocomplete="off" spellcheck="false" type="password" placeholder="Paste OWL share link" style="flex:1;min-width:0"><button id="owlImportButton" class="primary" type="button" style="white-space:nowrap">Analyze</button></div><p class="helper" style="margin:8px 0 0">Analyzes official OWL timestamps and requests ChatGPT review when configured. Auto-saves when Firebase is ready. Target ≤20s.</p><div id="owlImportResult" role="status" aria-live="polite" style="font-size:13px;margin-top:8px;overflow-wrap:anywhere"></div>';
+panel.prepend(section);const review=document.createElement('div');review.style.cssText='font-size:12px;color:#526477;margin-top:6px';section.append(review);
 const input=$('owlShareLink'),button=$('owlImportButton'),result=$('owlImportResult');
 const ph=iso=>{const d=new Date(Date.parse(iso)+8*3600000);return d.toISOString().slice(0,19).replace('T',' ')};
 const utc=iso=>new Date(iso).toISOString().slice(0,19).replace('T',' ')+' UTC';
@@ -18,7 +18,7 @@ function validated(data){
  return data;
 }
 const account=()=>window.FirebaseTicketPersistence?.accountId?.()||null;
-const summary=d=>'Ticket #'+d.ticketNumber+' · '+ph(d.createdAt)+' PH · '+d.pickupSeconds+' sec · '+(d.pickupSeconds<=20?'Passed':'Failed');
+const summary=d=>'Ticket #'+d.ticketNumber+' · '+ph(d.createdAt)+' PH · '+d.pickupSeconds+' sec · '+(d.pickupSeconds<=20?'Passed':'Failed')+(d.aiStatus==='reviewed'?' · ChatGPT reviewed':d.aiStatus==='not-configured'?' · Timestamp analysis (ChatGPT not configured)':' · Timestamp analysis');
 async function savePending(){
  if(!pending||saving)return;
  const p=pending,d=p.data;
@@ -53,10 +53,10 @@ async function run(){
  const originalOwner=account();
  try{
   const token=linkToken(input.value);
-  const response=await fetch('/api/owl-ticket-import',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({token}),cache:'no-store',signal:AbortSignal.timeout(18000)});
+  const requestHeaders={'Content-Type':'application/json'};try{const idToken=await window.FirebaseTicketPersistence?.getIdToken?.();if(idToken&&account()===originalOwner)requestHeaders.Authorization='Bearer '+idToken}catch{};const response=await fetch('/api/owl-ticket-import',{method:'POST',credentials:'same-origin',headers:requestHeaders,body:JSON.stringify({token}),cache:'no-store',signal:AbortSignal.timeout(30000)});
   let data;try{data=await response.json()}catch{throw Error('OWL import service is not available yet. Try manual entry.')}
   if(!response.ok)throw Error(data.error||'Could not import ticket.');
-  data=validated(data);input.value='';
+  data=validated(data);input.value='';review.textContent=data.aiStatus==='reviewed'&&typeof data.aiSummary==='string'?data.aiSummary:'';
   pending={data,owner:originalOwner};
   set(summary(data)+' · Analysis complete.');
   await savePending();
@@ -67,7 +67,7 @@ window.addEventListener('kpi-persistence-ready',()=>void savePending());
 window.addEventListener('online',()=>void savePending());
 window.addEventListener('owl-account-changed',()=>{if(pending?.owner&&account()!==pending.owner){pending=null;set('Pending import cleared because account changed.',true)}});
 const clear=document.createElement('button');clear.type='button';clear.textContent='Clear';clear.className='secondary';clear.style.cssText='font-size:11px;margin-top:6px';section.append(clear);
-clear.addEventListener('click',()=>{if(busy||saving)return;pending=null;input.value='';set('')});
+clear.addEventListener('click',()=>{if(busy||saving)return;pending=null;input.value='';review.textContent='';set('')});
 button.addEventListener('click',run);input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();run()}});
 input.addEventListener('paste',()=>setTimeout(run,0));
 })();
