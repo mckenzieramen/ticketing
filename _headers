@@ -1,0 +1,8 @@
+/
+  Cache-Control: no-store, max-age=0
+/index.html
+  Cache-Control: no-store, max-age=0
+/firebase-auth-sync.js
+  Cache-Control: no-cache, max-age=0, must-revalidate
+/firebase-data-recovery.js
+  Cache-Control: no-cache, max-age=0, must-revalidate
