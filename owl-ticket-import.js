@@ -18,8 +18,9 @@ panel.append(manual);
 const input=$('owlShareLink'),button=$('owlImportButton'),result=$('owlImportResult'),review=$('owlReviewText'),detail=section.querySelector('.owl-detail'),skeleton=section.querySelector('.owl-skeleton'),footer=section.querySelector('.owl-bottom'),clear=section.querySelector('.owl-clear');
 function step(active,done){section.querySelector('.owl-save-step').textContent='Auto-save';section.querySelectorAll('.owl-step').forEach(el=>{const n=Number(el.dataset.step);el.dataset.state=n<=done?'done':n===active?'active':'idle';el.querySelector('.owl-dot').textContent=n<=done?'✓':String(n)})}
 function duplicateResult(d,archived){step(0,2);const last=section.querySelector('[data-step="3"]');last.dataset.state='skipped';last.querySelector('.owl-dot').textContent='!';section.querySelector('.owl-save-step').textContent='Duplicate';set('Duplicate ticket #'+d.ticketNumber+' — '+(archived?'already archived.':'already exists.')+' No new record added.',false,'duplicate')}
+function outboundResult(d){pending=null;step(0,2);const last=section.querySelector('[data-step="3"]');last.dataset.state='skipped';last.querySelector('.owl-dot').textContent='—';section.querySelector('.owl-save-step').textContent='Not saved';set('Outbound call detected · Ticket #'+d.ticketNumber+'. Use Add / Update Ticket for outbound. No inbound record saved.',false,'pending')}
 function savedResult(d){step(0,3);section.querySelector('.owl-save-step').textContent='Saved';set('Ticket #'+d.ticketNumber+(d.callType==='Outbound Call'?' · Outbound call':'')+' auto-saved to Firebase.',false,'saved')}
-function renderResult(d){const outbound=d.callType==='Outbound Call';$('owlRecovery').hidden=true;$('owlRawData').value='';const ok=d.pickupSeconds<=20,tone=ok?'good':'bad';section.querySelector('.owl-ticket').textContent='Ticket #'+d.ticketNumber;const out=section.querySelector('.owl-outcome');out.dataset.tone=tone;out.dataset.tone=outbound?'neutral':tone;out.textContent=outbound?'Outbound call':ok?'✓ Within target':'Over target';const seconds=section.querySelector('.owl-seconds');seconds.dataset.tone=tone;seconds.textContent=outbound?'—':d.pickupSeconds+'s';if(outbound)seconds.dataset.tone='neutral';const score=d.pickupSeconds<=1?100:Math.max(0,100-d.pickupSeconds/2);const rate=section.querySelector('.owl-score');rate.textContent=outbound?'N/A':score.toLocaleString('en-US',{maximumFractionDigits:2})+'%';rate.dataset.tone=outbound?'neutral':score>=90?'good':score>=75?'warn':'bad';section.querySelector('.owl-date').textContent=ph(d.createdAt);$('owlReviewTitle').textContent=outbound?'Outbound call detected':d.aiStatus==='reviewed'?'✦ ChatGPT reviewed':d.aiStatus==='copied-source'?'Copied OWL timestamps':d.aiStatus==='browser-source'?'Direct OWL timestamps':'Verified timestamp analysis';const msgs={'browser-source':'Read directly from OWL in this browser. ChatGPT review was skipped.','copied-source':'Read from copied OWL data. ChatGPT review was skipped.', 'not-configured':'ChatGPT is not configured yet.', 'sign-in-required':'Sign in to enable ChatGPT review.', 'not-authorized':'ChatGPT review is unavailable for this account.', 'auth-unavailable':'ChatGPT authentication unavailable.', 'unavailable':'ChatGPT review unavailable. Pickup time remains verified.'};review.textContent=outbound?'Pickup rate is not applicable to outbound calls.':d.aiStatus==='reviewed'&&typeof d.aiSummary==='string'?d.aiSummary:msgs[d.aiStatus]||'Measured from assignment to agent answer.';detail.hidden=false;skeleton.hidden=true;step(3,2)}
+function renderResult(d){const outbound=d.callType==='Outbound Call';$('owlRecovery').hidden=true;$('owlRawData').value='';const ok=d.pickupSeconds<=20,tone=ok?'good':'bad';section.querySelector('.owl-ticket').textContent='Ticket #'+d.ticketNumber;const out=section.querySelector('.owl-outcome');out.dataset.tone=tone;out.dataset.tone=outbound?'neutral':tone;out.textContent=outbound?'Outbound call':ok?'✓ Within target':'Over target';const seconds=section.querySelector('.owl-seconds');seconds.dataset.tone=tone;seconds.textContent=outbound?'—':d.pickupSeconds+'s';if(outbound)seconds.dataset.tone='neutral';const score=d.pickupSeconds<=1?100:Math.max(0,100-d.pickupSeconds/2);const rate=section.querySelector('.owl-score');rate.textContent=outbound?'N/A':score.toLocaleString('en-US',{maximumFractionDigits:2})+'%';rate.dataset.tone=outbound?'neutral':score>=90?'good':score>=75?'warn':'bad';section.querySelector('.owl-date').textContent=ph(d.createdAt);$('owlReviewTitle').textContent=outbound?'Outbound call detected':d.aiStatus==='reviewed'?'✦ ChatGPT reviewed':d.aiStatus==='copied-source'?'Copied OWL timestamps':d.aiStatus==='browser-source'?'Direct OWL timestamps':'Verified timestamp analysis';const msgs={'browser-source':'Read directly from OWL in this browser. ChatGPT review was skipped.','copied-source':'Read from copied OWL data. ChatGPT review was skipped.', 'not-configured':'ChatGPT is not configured yet.', 'sign-in-required':'Sign in to enable ChatGPT review.', 'not-authorized':'ChatGPT review is unavailable for this account.', 'auth-unavailable':'ChatGPT authentication unavailable.', 'unavailable':'ChatGPT review unavailable. Pickup time remains verified.'};review.textContent=outbound?'This is an outbound call. Inbound pickup rate does not apply.':d.aiStatus==='reviewed'&&typeof d.aiSummary==='string'?d.aiSummary:msgs[d.aiStatus]||'Measured from assignment to agent answer.';detail.hidden=false;skeleton.hidden=true;step(3,2)}
 const ph=iso=>{const d=new Date(Date.parse(iso)+8*3600000);return d.toISOString().slice(0,19).replace('T',' ')};
 const utc=iso=>new Date(iso).toISOString().slice(0,19).replace('T',' ')+' UTC';
 const read=()=>{const v=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(v))throw Error('Ticket storage unavailable.');return v};
@@ -43,6 +44,7 @@ const account=()=>window.FirebaseTicketPersistence?.accountId?.()||null;
 async function savePending(){
  if(!pending||saving)return;
  const p=pending,d=p.data;
+ if(d.callType==='Outbound Call'){outboundResult(d);return;}
  if(!p.owner){
   set('Sign in, then click Analyze to confirm saving to this account.');return;
  }
@@ -51,16 +53,11 @@ async function savePending(){
  saving=true;button.disabled=true;
  try{
   const duplicate=duplicateLocation(d.ticketNumber);if(duplicate){pending=null;duplicateResult(d,duplicate==='archive');return}
-  if(d.callType==='Outbound Call'){
-   const creation=ph(d.createdAt),tickets=read();const record={id:crypto.randomUUID(),addedAt:new Date().toISOString(),number:d.ticketNumber,callType:'Outbound Call',creation,ticketCreation:creation,status:'Open',reviewStatus:'',reviewDate:'',solvedTime:'',expectedClose:'',closedTime:'',closeReason:'',pickupSeconds:null,stampedTime:'',answerTime:''};
-   tickets.unshift(record);localStorage.setItem(key,JSON.stringify(tickets));window.dispatchEvent(new CustomEvent('ticket-record-saved',{detail:{tickets,source:'owl-outbound-import'}}));
-  }else{
   const fields=['pickupCalcMode','stampTicket','stampStatus','stampedTime','answerTime','manualPickupMinutes','manualPickupSeconds','saveStampBtn'];if(fields.some(id=>!$(id)))throw Error('Ticket form is not ready.');
   $('pickupCalcMode').value='manual';$('pickupCalcMode').dispatchEvent(new Event('change',{bubbles:true}));
   $('stampTicket').value=d.ticketNumber;$('stampStatus').value='Open';$('stampedTime').value=ph(d.createdAt);$('answerTime').value=utc(d.answeredAt);
   $('manualPickupMinutes').value=String(Math.floor(d.pickupSeconds/60));$('manualPickupSeconds').value=String(d.pickupSeconds%60);window.calculatePickup?.();
   $('saveStampBtn').click();
-  }
   const saved=read().find(t=>String(t.number)===d.ticketNumber);
   if(!saved||saved.pickupSeconds!==d.pickupSeconds||saved.creation!==ph(d.createdAt)||saved.callType!==(d.callType||'Inbound Call'))throw Error('Ticket was not saved. Review the populated form and retry.');
   pending=null;awaitingCloud={number:d.ticketNumber,owner:p.owner,callType:d.callType};set('Saved in tracker. Syncing to Firebase…',false,'pending');
@@ -87,6 +84,7 @@ async function run(){
     else throw Error(data.error||'Could not import ticket.');
   }
   data=validated(data);if(originalOwner&&account()!==originalOwner)throw Error('Account changed. Import again to continue.');input.value='';renderResult(data);
+  if(data.callType==='Outbound Call'){outboundResult(data);return;}
   pending={data,owner:originalOwner};
   set('Analysis complete. Preparing auto-save…',false,'pending');
   await savePending();
@@ -97,7 +95,7 @@ $('owlRawImport').addEventListener('click',async()=>{
  if(busy||saving||pending)return;
  const raw=$('owlRawData'),owner=account();
  busy=true;button.disabled=true;input.disabled=true;
- try{if(raw.value.length>2000000)throw Error('Copied data is too large.');const data=await parseLocal(JSON.parse(raw.value),'copied-source');if(owner!==account())throw Error('Account changed. Import again.');raw.value='';input.value='';renderResult(data);pending={data,owner};await savePending();}
+ try{if(raw.value.length>2000000)throw Error('Copied data is too large.');const data=await parseLocal(JSON.parse(raw.value),'copied-source');if(owner!==account())throw Error('Account changed. Import again.');raw.value='';input.value='';renderResult(data);if(data.callType==='Outbound Call'){outboundResult(data);return;}pending={data,owner};await savePending();}
  catch(e){set(e instanceof SyntaxError?'Paste the complete JSON response from the OWL share link.':String(e.message||'Could not read copied data.'),true)}
  finally{busy=false;button.disabled=saving;input.disabled=false}
 });
