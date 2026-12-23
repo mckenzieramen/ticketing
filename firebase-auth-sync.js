@@ -1,15 +1,15 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js';
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js';
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js';
 import { initializeFirestore, doc, setDoc, getDocFromServer, getDocsFromServer, collection, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
 
 const firebaseConfig={apiKey:'AIzaSyBYxjcIbOpjx-gaVnbrkI6n22-FahZL3AM',authDomain:'ticket-tracking-system-6b6d5.firebaseapp.com',projectId:'ticket-tracking-system-6b6d5',storageBucket:'ticket-tracking-system-6b6d5.firebasestorage.app',messagingSenderId:'803970589691',appId:'1:803970589691:web:8d4a7ea0bafd1d301c615e'};
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=initializeFirestore(app,{experimentalForceLongPolling:true});
 
 const style=document.createElement('style');
-style.textContent=`.tts-login{position:fixed;inset:0;z-index:999999;background:#164b79;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Inter,sans-serif}.tts-login.hidden{display:none}.tts-login.tts-checking{display:none!important}.tts-card{width:min(420px,100%);background:#fff;border-radius:18px;padding:34px;box-shadow:0 24px 70px #0004}.tts-brand{display:flex;gap:11px;align-items:center;margin-bottom:25px}.tts-logo{width:40px;height:40px;border-radius:11px;background:#1477e8;color:white;display:grid;place-items:center;font-weight:800;font-size:20px}.tts-brand strong{display:block;color:#123b62;font-size:17px}.tts-brand small{color:#718096}.tts-card h2{margin:0 0 5px;color:#172b4d}.tts-sub{margin:0 0 20px;color:#718096;font-size:12px}.tts-field{display:block;margin:13px 0;font-size:12px;font-weight:700;color:#40546b}.tts-field input{width:100%;box-sizing:border-box;margin-top:7px;padding:12px;border:1px solid #d5dee9;border-radius:8px;outline:none}.tts-field input:focus{border-color:#1477e8;box-shadow:0 0 0 3px #1477e819}.tts-remember{display:flex;align-items:center;gap:8px;margin:4px 0 15px;color:#52677d;font-size:12px;font-weight:650;cursor:pointer;user-select:none}.tts-remember input{width:15px;height:15px;accent-color:#1477e8}.tts-submit{width:100%;padding:12px;border:0;border-radius:8px;background:#1477e8;color:white;font-weight:800;cursor:pointer}.tts-error{display:none;background:#fff1f2;color:#be123c;padding:9px;border-radius:8px;font-size:12px;margin-top:10px}.tts-note{text-align:center;color:#8996a8;font-size:10px;margin:14px 0 0}.tts-logout{border:1px solid #ffffff55;background:#ffffff16;color:white;border-radius:8px;padding:7px 10px;font-weight:700;cursor:pointer;margin-left:8px}.tts-sync{font-size:10px;color:#d9ecff;margin-left:7px;white-space:nowrap}@media(max-width:800px){.tts-sync{display:none}}`;
+style.textContent=`.tts-login{position:fixed;inset:0;z-index:2147483647!important;background:#164b79;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Inter,sans-serif}.tts-login.hidden{display:none}.tts-login.tts-checking .tts-card{opacity:1}.tts-login [hidden]{display:none!important}.tts-auth-message{font-size:12px;color:#50645a;line-height:1.6;margin:14px 0}.tts-auth-actions{display:flex;gap:8px;flex-wrap:wrap}.tts-auth-actions button{border:1px solid #d6dfd2;border-radius:8px;background:white;color:#35573b;padding:9px 12px;font-weight:650;cursor:pointer}.tts-submit:disabled{opacity:.65;cursor:wait}.tts-card{width:min(420px,100%);background:#fff;border-radius:18px;padding:34px;box-shadow:0 24px 70px #0004}.tts-brand{display:flex;gap:11px;align-items:center;margin-bottom:25px}.tts-logo{width:40px;height:40px;border-radius:11px;background:#1477e8;color:white;display:grid;place-items:center;font-weight:800;font-size:20px}.tts-brand strong{display:block;color:#123b62;font-size:17px}.tts-brand small{color:#718096}.tts-card h2{margin:0 0 5px;color:#172b4d}.tts-sub{margin:0 0 20px;color:#718096;font-size:12px}.tts-field{display:block;margin:13px 0;font-size:12px;font-weight:700;color:#40546b}.tts-field input{width:100%;box-sizing:border-box;margin-top:7px;padding:12px;border:1px solid #d5dee9;border-radius:8px;outline:none}.tts-field input:focus{border-color:#1477e8;box-shadow:0 0 0 3px #1477e819}.tts-remember{display:flex;align-items:center;gap:8px;margin:4px 0 15px;color:#52677d;font-size:12px;font-weight:650;cursor:pointer;user-select:none}.tts-remember input{width:15px;height:15px;accent-color:#1477e8}.tts-submit{width:100%;padding:12px;border:0;border-radius:8px;background:#1477e8;color:white;font-weight:800;cursor:pointer}.tts-error{display:none;background:#fff1f2;color:#be123c;padding:9px;border-radius:8px;font-size:12px;margin-top:10px}.tts-note{text-align:center;color:#8996a8;font-size:10px;margin:14px 0 0}.tts-logout{border:1px solid #ffffff55;background:#ffffff16;color:white;border-radius:8px;padding:7px 10px;font-weight:700;cursor:pointer;margin-left:8px}.tts-sync{font-size:10px;color:#d9ecff;margin-left:7px;white-space:nowrap}@media(max-width:800px){.tts-sync{display:none}}`;
 document.head.appendChild(style);
 
-document.body.insertAdjacentHTML('afterbegin',`<div id="ttsLogin" class="tts-login tts-checking"><div class="tts-card"><div class="tts-brand"><div class="tts-logo">T</div><div><strong>Ticket Tracking System</strong><small>Record · Monitor · Track · Analyze</small></div></div><h2>Welcome back</h2><p class="tts-sub">Sign in to access your own Firebase ticket dashboard.</p><form id="ttsLoginForm"><label class="tts-field">Email<input id="ttsEmail" type="email" autocomplete="username" required placeholder="Enter your email"></label><label class="tts-field">Password<input id="ttsPassword" type="password" autocomplete="current-password" required placeholder="Enter your password"></label><label class="tts-remember"><input id="ttsRemember" type="checkbox"> Remember me on this browser</label><button class="tts-submit" type="submit">Sign In</button><div id="ttsError" class="tts-error"></div></form><p class="tts-note">Remember Me keeps only your Firebase session. Your password is never saved by this app.</p></div></div>`);
+document.body.insertAdjacentHTML('afterbegin',`<div id="ttsLogin" class="tts-login tts-checking"><div class="tts-card"><div class="tts-brand"><div class="tts-logo">T</div><div><strong>Ticket Tracking System</strong><small>Record · Monitor · Track · Analyze</small></div></div><h2 id="ttsAuthTitle">Welcome back</h2><p class="tts-sub" id="ttsAuthSubtitle">Sign in to access your own Firebase ticket dashboard.</p><div id="ttsAuthProgress" class="tts-auth-message" role="status" aria-live="polite">Restoring your session…</div><div class="tts-auth-actions" id="ttsAuthActions" hidden><button id="ttsAuthRetry" type="button">Retry connection</button><button id="ttsAuthSwitch" type="button">Use a different account</button></div><form id="ttsLoginForm" hidden><label class="tts-field">Email<input id="ttsEmail" type="email" autocomplete="username" required placeholder="Enter your email"></label><label class="tts-field">Password<input id="ttsPassword" type="password" autocomplete="current-password" required placeholder="Enter your password"></label><label class="tts-remember"><input id="ttsRemember" type="checkbox" checked> Remember me on this browser</label><button class="tts-submit" type="submit">Sign In</button><div id="ttsError" class="tts-error" role="alert"></div></form><p class="tts-note">Remember Me keeps only your Firebase session. Your password is never saved by this app.</p></div></div>`);
 
 const headerRight=document.querySelector('.header-right');
 if(headerRight){
@@ -20,6 +20,43 @@ if(headerRight){
 
 const gate=document.getElementById('ttsLogin'),form=document.getElementById('ttsLoginForm'),email=document.getElementById('ttsEmail'),password=document.getElementById('ttsPassword'),remember=document.getElementById('ttsRemember'),errorBox=document.getElementById('ttsError'),logout=document.getElementById('ttsLogout'),sync=document.getElementById('ttsSync');
 
+document.getElementById('ttsAuthBoot')?.remove();
+const title=document.getElementById('ttsAuthTitle'),subtitle=document.getElementById('ttsAuthSubtitle'),progress=document.getElementById('ttsAuthProgress'),authActions=document.getElementById('ttsAuthActions'),authRetry=document.getElementById('ttsAuthRetry'),authSwitch=document.getElementById('ttsAuthSwitch');
+const rememberKey='tts.rememberSession.v1';
+try{remember.checked=localStorage.getItem(rememberKey)!=='0'}catch{}
+let gateMode='checking',signingIn=false;
+const lockedNodes=new Set();
+function lockBackground(){document.documentElement.classList.add('tts-auth-locked');for(const dialog of document.querySelectorAll('dialog[open]')){try{dialog.close()}catch{}}for(const node of document.body.children){if(node===gate||node.tagName==='SCRIPT'||node.tagName==='STYLE'||node.inert)continue;node.inert=true;lockedNodes.add(node)}}
+function unlockBackground(){document.documentElement.classList.remove('tts-auth-locked');for(const node of lockedNodes)node.inert=false;lockedNodes.clear()}
+new MutationObserver(()=>{if(gateMode!=='ready')lockBackground()}).observe(document.body,{childList:true});
+function showGate(mode,message=''){
+ const previous=gateMode;gateMode=mode;
+ if(mode==='ready'){gate.classList.add('hidden');unlockBackground();if(previous!=='ready')window.dispatchEvent(new CustomEvent('ticket-auth-ready'));return}
+ lockBackground();gate.classList.remove('hidden','tts-checking');
+ form.hidden=mode!=='login';progress.hidden=mode==='login';authActions.hidden=mode!=='connecting';
+ title.textContent=mode==='login'?'Welcome back':mode==='checking'?'Restoring session':'Welcome back';
+ subtitle.textContent=mode==='login'?'Sign in to access your ticket dashboard.':mode==='checking'?'Checking your secure session.':'You are signed in. Connecting your ticket workspace.';
+ progress.textContent=message||(mode==='checking'?'Checking Firebase…':'Loading your tickets…');
+}
+showGate('checking');
+function authError(e){
+ switch(e?.code){
+  case 'auth/invalid-credential':case 'auth/wrong-password':case 'auth/user-not-found':return 'Email or password is incorrect. Please try again.';
+  case 'auth/invalid-email':return 'Enter a valid email address.';
+  case 'auth/too-many-requests':return 'Too many sign-in attempts. Please wait before trying again.';
+  case 'auth/network-request-failed':return 'Cannot connect to Firebase. Check your internet connection and try again.';
+  case 'auth/user-disabled':return 'This account is disabled. Contact your administrator.';
+  case 'auth/operation-not-allowed':return 'Email/password sign-in is not enabled for this Firebase project.';
+  case 'auth/session-storage-unavailable':return 'Browser session storage is unavailable. Allow site storage and try again.';
+  case 'auth/unauthorized-domain':return 'This website is not authorized in Firebase Authentication.';
+  default:return 'Sign-in failed'+(typeof e?.code==='string'?' ('+e.code+')':'')+'. Please try again.';
+ }
+}
+async function selectPersistence(keep){
+ const modes=keep?[browserLocalPersistence,browserSessionPersistence,inMemoryPersistence]:[browserSessionPersistence,inMemoryPersistence];
+ for(const mode of modes){try{await setPersistence(auth,mode);return}catch(e){console.warn('Session storage unavailable; trying supported fallback',e?.code)}}
+ throw Object.assign(new Error('Session storage unavailable'),{code:'auth/session-storage-unavailable'});
+}
 const TICKET_KEY='premiumTicketTracker.v1';
 const DELETED_KEY='premiumTicketTracker.deletedIds.v1';
 const KEYS=[TICKET_KEY,'premiumTicketTracker.attendance.v1','premiumTicketTracker.monthlyArchives.v1','premiumTicketTracker.activeMonth.v1','premiumTicketTracker.periodStart.v1','premiumTicketTracker.kpiEntries.v1',DELETED_KEY];
@@ -46,7 +83,7 @@ function sanitizeState(state){
 }
 function localState(){const out={};for(const k of KEYS)out[k]=localStorage.getItem(k)??emptyValue(k);return sanitizeState(out)}
 function hasStateData(state){return KEYS.some(k=>k!==DELETED_KEY&&meaningfulRaw(k,state?.[k]))}
-function notifyDashboard(user,reason='firebase-sync'){window.dispatchEvent(new CustomEvent('ticket-live-sync',{detail:{reason}}));sessionStorage.setItem('tts.firebaseHydrated.'+user.uid,'1')}
+function notifyDashboard(user,reason='firebase-sync'){window.dispatchEvent(new CustomEvent('ticket-live-sync',{detail:{reason}}));try{sessionStorage.setItem('tts.firebaseHydrated.'+user.uid,'1')}catch{}}
 const stateRef=user=>doc(db,'users',user.uid,'data','appState');
 
 let hydrating=false,saving=false,unsubscribe=null,lastSerialized='',pendingState=null,saveAgain=false,saveTimer=0,writeRetryTimer=0,writeRetryDelay=3000;
@@ -58,7 +95,7 @@ function applyCache(user,state){
  const merged={...state,[DELETED_KEY]:JSON.stringify([...mergedDeleted])};
  const clean=sanitizeState(merged);
  const serialized=serialize(clean);
- if(serialized===lastSerialized)return;
+ if(serialized===lastSerialized&&localStorage.getItem(OWNER_KEY)===user.uid)return;
  hydrating=true;
  try{
   for(const k of KEYS){const next=clean[k]??emptyValue(k);if(localStorage.getItem(k)!==next)localStorage.setItem(k,next)}
@@ -109,6 +146,7 @@ async function migrateIfNeeded(user){
  const canonical=await getDocFromServer(stateRef(user));
  if(canonical.exists()){
   const state=canonical.data()?.values||{};
+  if(auth.currentUser?.uid!==user.uid)throw Error('Account changed');
   applyCache(user,state);
   const clean=localState();
   lastSerialized=serialize(clean);
@@ -123,8 +161,10 @@ async function migrateIfNeeded(user){
   seed=Object.fromEntries(KEYS.map(k=>[k,emptyValue(k)]));
  }
  seed=sanitizeState(seed);
+ if(auth.currentUser?.uid!==user.uid)throw Error('Account changed');
  await setDoc(stateRef(user),{values:seed,ownerUid:user.uid,ownerEmail:user.email||null,updatedAt:serverTimestamp(),schemaVersion:13},{merge:false});
  await setDoc(doc(db,'users',user.uid),{email:user.email||null,lastSyncAt:serverTimestamp(),migrationVersion:13,storageMode:'firestore-direct'},{merge:true});
+ if(auth.currentUser?.uid!==user.uid)throw Error('Account changed');
  applyCache(user,seed);return seed
 }
 async function loadAccount(user){
@@ -151,6 +191,7 @@ async function loadAccount(user){
  },e=>{console.error('Firebase realtime sync failed',e);if(sync)sync.textContent=explainFirebaseError(e)});
  if(sync)sync.textContent='Firebase live ✓';
  window.TicketRecordsLoading?.ready();
+ showGate('ready');
  window.dispatchEvent(new CustomEvent('kpi-persistence-ready'));
 }
 
@@ -188,9 +229,43 @@ window.addEventListener('ticket-record-deleted',e=>{
  void permanentlyDeleteTicket(id).catch(err=>{console.error('Permanent ticket deletion failed',err);if(sync)sync.textContent='Delete sync retry needed'})
 });
 
-form.addEventListener('submit',async e=>{e.preventDefault();errorBox.style.display='none';const btn=form.querySelector('button');btn.disabled=true;btn.textContent='Signing in…';try{await setPersistence(auth,remember.checked?browserLocalPersistence:browserSessionPersistence);await signInWithEmailAndPassword(auth,email.value.trim(),password.value);password.value='';email.value=''}catch(e){error('Unable to sign in. Check the email/password in Firebase Authentication.')}finally{btn.disabled=false;btn.textContent='Sign In'}});
-logout?.addEventListener('click',async()=>{clearTimeout(saveTimer);try{if(auth.currentUser)await flushSave(auth.currentUser)}catch(e){console.error(e)}if(unsubscribe){unsubscribe();unsubscribe=null}accountReady=false;accountUid=null;if(auth.currentUser)sessionStorage.removeItem('tts.firebaseHydrated.'+auth.currentUser.uid);password.value='';email.value='';remember.checked=false;await signOut(auth)});
+form.addEventListener('submit',async e=>{
+ e.preventDefault();if(signingIn||gateMode!=='login')return;
+ errorBox.style.display='none';const btn=form.querySelector('button');signingIn=true;btn.disabled=true;btn.textContent='Signing in…';
+ try{await selectPersistence(remember.checked);try{localStorage.setItem(rememberKey,remember.checked?'1':'0')}catch{};await signInWithEmailAndPassword(auth,email.value.trim(),password.value);password.value='';email.value=''}
+ catch(e){console.warn('Firebase sign-in failed',e?.code);error(authError(e))}
+ finally{signingIn=false;btn.disabled=false;btn.textContent='Sign In'}
+});
+async function requestLogout(){
+ clearTimeout(saveTimer);
+ try{if(accountReady&&auth.currentUser)await flushSave(auth.currentUser)}catch(e){console.warn('Could not finish sync before sign-out',e)}
+ try{await signOut(auth)}catch(e){if(gateMode==='connecting')progress.textContent='Could not sign out. Try again.';else if(sync)sync.textContent='Sign-out failed — try again.'}
+}
+logout?.addEventListener('click',requestLogout);
+authSwitch.addEventListener('click',requestLogout);
 let retryTimer=0,loadingAccount=false,retryDelay=2000;
-function retryAccount(user){if(!user||auth.currentUser?.uid!==user.uid||loadingAccount||accountReady)return;clearTimeout(retryTimer);loadingAccount=true;loadAccount(user).then(()=>{retryDelay=2000}).catch(e=>{window.TicketRecordsLoading?.fail();console.error('Firebase account load failed',e);if(sync)sync.textContent='Offline — reconnecting…';if(auth.currentUser?.uid===user.uid){retryTimer=setTimeout(()=>retryAccount(user),retryDelay);retryDelay=Math.min(retryDelay*2,30000)}}).finally(()=>{loadingAccount=false;if(auth.currentUser&&auth.currentUser.uid!==user.uid)retryAccount(auth.currentUser)})}
+function retryAccount(user){
+ if(!user||auth.currentUser?.uid!==user.uid||loadingAccount||accountReady)return;
+ clearTimeout(retryTimer);loadingAccount=true;
+ if(gateMode!=='ready')showGate('connecting','Loading your tickets…');
+ loadAccount(user).then(()=>{retryDelay=2000}).catch(e=>{
+  if(auth.currentUser?.uid!==user.uid)return;
+  window.TicketRecordsLoading?.fail();console.error('Firebase account load failed',e);const reason=explainFirebaseError(e);
+  if(sync)sync.textContent=reason;
+  showGate('connecting',reason+'. Retrying automatically…');
+  retryTimer=setTimeout(()=>retryAccount(user),retryDelay);retryDelay=Math.min(retryDelay*2,30000);
+ }).finally(()=>{loadingAccount=false;if(auth.currentUser&&auth.currentUser.uid!==user.uid)retryAccount(auth.currentUser)})
+}
+authRetry.addEventListener('click',()=>retryAccount(auth.currentUser));
 window.addEventListener('online',()=>{if(accountReady&&auth.currentUser&&pendingState)void flushSave(auth.currentUser);else retryAccount(auth.currentUser)});
-onAuthStateChanged(auth,user=>{if(!user||accountUid!==user.uid){clearTimeout(writeRetryTimer);writeRetryTimer=0;writeRetryDelay=3000;pendingState=null;}window.dispatchEvent(new CustomEvent('owl-account-changed'));clearTimeout(retryTimer);retryDelay=2000;gate.classList.remove('tts-checking');if(!user){accountReady=false;accountUid=null;clearTimeout(saveTimer);if(unsubscribe){unsubscribe();unsubscribe=null}gate.classList.remove('hidden');email.value='';password.value='';remember.checked=false;if(logout)logout.hidden=true;if(sync)sync.textContent='';return}gate.classList.add('hidden');if(logout)logout.hidden=false;const profile=document.querySelector('.profile strong');if(profile)profile.textContent=user.email||'User';retryAccount(user)});
+onAuthStateChanged(auth,user=>{
+ const next=user?.uid||null;
+ if(!user||accountUid!==next){clearTimeout(writeRetryTimer);writeRetryTimer=0;writeRetryDelay=3000;clearTimeout(saveTimer);pendingState=null;saveAgain=false;accountReady=false;accountUid=null;lastSerialized='';if(unsubscribe){unsubscribe();unsubscribe=null}}
+ window.dispatchEvent(new CustomEvent('owl-account-changed'));
+ clearTimeout(retryTimer);retryDelay=2000;
+ if(!user){accountReady=false;accountUid=null;if(logout)logout.hidden=true;if(sync)sync.textContent='';showGate('login');return}
+ if(logout)logout.hidden=false;
+ const profile=document.querySelector('.profile strong');if(profile)profile.textContent=user.email||'User';
+ if(accountReady&&accountUid===user.uid){showGate('ready');return}
+ retryAccount(user);
+},e=>{console.warn('Authentication session restore failed',e?.code);showGate('login');error(authError(e))});
