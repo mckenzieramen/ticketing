@@ -7,6 +7,7 @@ async function timedFetch(url,options,ms){
   try{return await fetch(url,{...options,signal:controller.signal});}finally{clearTimeout(timer);}
 }
 async function addGptReview(data, request, env) {
+  if(data.callType==='Outbound Call')return {...data,aiStatus:'not-applicable'};
   // The deterministic timestamp result is always authoritative. The model
   // receives only a duration and the target, never identifiers or call data.
   if (!env.OPENAI_API_KEY || !env.OPENAI_ALLOWED_UID) return {...data,aiStatus:'not-configured'};
