@@ -5,7 +5,7 @@ const reply = (body,status=200)=>new Response(JSON.stringify(body),{status,heade
 async function addGptReview(data, request, env) {
   // The deterministic timestamp result is always authoritative. The model
   // receives only a duration and the target, never identifiers or call data.
-  if (!env.OPENAI_API_KEY || !env.OPENAI_MODEL || !env.OPENAI_ALLOWED_UID) return {...data,aiStatus:'not-configured'};
+  if (!env.OPENAI_API_KEY || !env.OPENAI_ALLOWED_UID) return {...data,aiStatus:'not-configured'};
   const bearer=request.headers.get('Authorization')||'';
   if (!/^Bearer [A-Za-z0-9_.-]{20,4096}$/.test(bearer)) return {...data,aiStatus:'sign-in-required'};
   try {
@@ -17,7 +17,7 @@ async function addGptReview(data, request, env) {
     if(!account || account.disabled || account.localId!==env.OPENAI_ALLOWED_UID) return {...data,aiStatus:'not-authorized'};
     const r=await fetch('https://api.openai.com/v1/responses',{
       method:'POST',headers:{'Authorization':'Bearer '+env.OPENAI_API_KEY,'Content-Type':'application/json'},
-      body:JSON.stringify({model:env.OPENAI_MODEL,store:false,max_output_tokens:120,instructions:'Review an agent pickup metric in one short English sentence. Agent pickup is the difference between assignment and answer; 20 seconds or less passes. State whether it is within the target. Do not mention customer or ticket data. The provided computed result is authoritative.',input:JSON.stringify({pickupSeconds:data.pickupSeconds,targetSeconds:20,passed:data.pickupSeconds<=20})}),
+      body:JSON.stringify({model:env.OPENAI_MODEL||'gpt-6-luna',...(!env.OPENAI_MODEL?{reasoning:{effort:'none'}}:{}),store:false,max_output_tokens:120,instructions:'Review an agent pickup metric in one short English sentence. Agent pickup is the difference between assignment and answer; 20 seconds or less passes. State whether it is within the target. Do not mention customer or ticket data. The provided computed result is authoritative.',input:JSON.stringify({pickupSeconds:data.pickupSeconds,targetSeconds:20,passed:data.pickupSeconds<=20})}),
       signal:AbortSignal.timeout(8000)
     });
     if(!r.ok) return {...data,aiStatus:'unavailable'};
