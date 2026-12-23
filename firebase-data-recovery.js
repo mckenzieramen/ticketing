@@ -1,6 +1,6 @@
-import {getApps,getApp} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js';
-import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js';
-import {getFirestore,doc,getDoc,getDocs,collection} from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
+import {getApps,getApp} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
+import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
+import {getFirestore,doc,getDoc,getDocs,collection} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 const KEY='premiumTicketTracker.v1';
 const parse=v=>{try{const x=typeof v==='string'?JSON.parse(v):v;return Array.isArray(x)?x:[]}catch{return[]}};
 const mergeTickets=(a,b)=>{const out=[],seen=new Set();for(const t of [...a,...b]){if(!t||typeof t!=='object')continue;const k=String(t.id||t.number||JSON.stringify(t));if(seen.has(k))continue;seen.add(k);out.push(t)}return out};
