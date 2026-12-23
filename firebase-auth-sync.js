@@ -1,6 +1,6 @@
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js';
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js';
-import { initializeFirestore, doc, setDoc, getDocFromServer, getDocsFromServer, collection, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
+import { initializeFirestore, doc, setDoc, getDocFromServer, getDocsFromServer, collection, onSnapshot, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 
 const firebaseConfig={apiKey:'AIzaSyBYxjcIbOpjx-gaVnbrkI6n22-FahZL3AM',authDomain:'ticket-tracking-system-6b6d5.firebaseapp.com',projectId:'ticket-tracking-system-6b6d5',storageBucket:'ticket-tracking-system-6b6d5.firebasestorage.app',messagingSenderId:'803970589691',appId:'1:803970589691:web:8d4a7ea0bafd1d301c615e'};
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=initializeFirestore(app,{experimentalForceLongPolling:true});
@@ -24,7 +24,7 @@ document.getElementById('ttsAuthBoot')?.remove();
 const title=document.getElementById('ttsAuthTitle'),subtitle=document.getElementById('ttsAuthSubtitle'),progress=document.getElementById('ttsAuthProgress'),authActions=document.getElementById('ttsAuthActions'),authRetry=document.getElementById('ttsAuthRetry'),authSwitch=document.getElementById('ttsAuthSwitch');
 const rememberKey='tts.rememberSession.v1';
 try{remember.checked=localStorage.getItem(rememberKey)!=='0'}catch{}
-let gateMode='checking',signingIn=false;
+let gateMode='checking',signingIn=false,loginStalled=false,restoreWatch=0;
 const lockedNodes=new Set();
 function lockBackground(){document.documentElement.classList.add('tts-auth-locked');for(const dialog of document.querySelectorAll('dialog[open]')){try{dialog.close()}catch{}}for(const node of document.body.children){if(node===gate||node.tagName==='SCRIPT'||node.tagName==='STYLE'||node.inert)continue;node.inert=true;lockedNodes.add(node)}}
 function unlockBackground(){document.documentElement.classList.remove('tts-auth-locked');for(const node of lockedNodes)node.inert=false;lockedNodes.clear()}
@@ -39,12 +39,13 @@ function showGate(mode,message=''){
  progress.textContent=message||(mode==='checking'?'Checking Firebase…':'Loading your tickets…');
 }
 showGate('checking');
+restoreWatch=setTimeout(()=>{if(gateMode==='checking'){progress.textContent='Firebase is taking too long to restore your session. Reload to reconnect.';authActions.hidden=false;authRetry.textContent='Reload page';authSwitch.hidden=true}},15000);
 function authError(e){
  switch(e?.code){
   case 'auth/invalid-credential':case 'auth/wrong-password':case 'auth/user-not-found':return 'Email or password is incorrect. Please try again.';
   case 'auth/invalid-email':return 'Enter a valid email address.';
   case 'auth/too-many-requests':return 'Too many sign-in attempts. Please wait before trying again.';
-  case 'auth/network-request-failed':return 'Cannot connect to Firebase. Check your internet connection and try again.';
+  case 'auth/network-request-failed':return 'Firebase sign-in request could not connect. Try again, or test in an Incognito window if the error continues.';
   case 'auth/user-disabled':return 'This account is disabled. Contact your administrator.';
   case 'auth/operation-not-allowed':return 'Email/password sign-in is not enabled for this Firebase project.';
   case 'auth/session-storage-unavailable':return 'Browser session storage is unavailable. Allow site storage and try again.';
@@ -230,11 +231,31 @@ window.addEventListener('ticket-record-deleted',e=>{
 });
 
 form.addEventListener('submit',async e=>{
- e.preventDefault();if(signingIn||gateMode!=='login')return;
- errorBox.style.display='none';const btn=form.querySelector('button');signingIn=true;btn.disabled=true;btn.textContent='Signing in…';
- try{await selectPersistence(remember.checked);try{localStorage.setItem(rememberKey,remember.checked?'1':'0')}catch{};await signInWithEmailAndPassword(auth,email.value.trim(),password.value);password.value='';email.value=''}
- catch(e){console.warn('Firebase sign-in failed',e?.code);error(authError(e))}
- finally{signingIn=false;btn.disabled=false;btn.textContent='Sign In'}
+ e.preventDefault();
+ if(loginStalled){location.reload();return}
+ if(signingIn||gateMode!=='login')return;
+ errorBox.style.display='none';const btn=form.querySelector('button');
+ const address=email.value.trim(),secret=password.value,keep=remember.checked;
+ signingIn=true;btn.disabled=true;btn.textContent='Preparing session…';
+ // Firebase owns the request; don't launch a competing sign-in while it is unresolved.
+ const watchdog=setTimeout(()=>{if(signingIn&&gateMode==='login'){
+  loginStalled=true;btn.disabled=false;btn.textContent='Reload & retry';error('Firebase is taking too long to respond. Reload to retry securely.');
+ }},25000);
+ try{
+  await selectPersistence(keep);
+  try{localStorage.setItem(rememberKey,keep?'1':'0')}catch{}
+  if(loginStalled)throw Object.assign(new Error('Session preparation timed out'),{code:'auth/network-request-failed'});
+  btn.textContent='Signing in…';
+  try{await signInWithEmailAndPassword(auth,address,secret)}
+  catch(e){
+   if(e?.code!=='auth/network-request-failed'||auth.currentUser||loginStalled||!navigator.onLine)throw e;
+   btn.textContent='Reconnecting…';await new Promise(resolve=>setTimeout(resolve,1200));
+   if(loginStalled)throw e;
+   await signInWithEmailAndPassword(auth,address,secret);
+  }
+  password.value='';email.value='';errorBox.style.display='none';
+ }catch(e){console.warn('Firebase sign-in failed',e?.code);if(gateMode==='login')error(authError(e))}
+ finally{clearTimeout(watchdog);signingIn=false;loginStalled=false;btn.disabled=false;btn.textContent='Sign In'}
 });
 async function requestLogout(){
  clearTimeout(saveTimer);
@@ -247,6 +268,8 @@ let retryTimer=0,loadingAccount=false,retryDelay=2000;
 function retryAccount(user){
  if(!user||auth.currentUser?.uid!==user.uid||loadingAccount||accountReady)return;
  clearTimeout(retryTimer);loadingAccount=true;
+ authSwitch.hidden=false;authRetry.textContent='Retry connection';
+ const loadWatch=setTimeout(()=>{if(loadingAccount&&gateMode==='connecting'&&auth.currentUser?.uid===user.uid){progress.textContent='Signed in, but Firebase is taking too long to load the workspace.';authRetry.textContent='Reload workspace'}},15000);
  if(gateMode!=='ready')showGate('connecting','Loading your tickets…');
  loadAccount(user).then(()=>{retryDelay=2000}).catch(e=>{
   if(auth.currentUser?.uid!==user.uid)return;
@@ -254,11 +277,12 @@ function retryAccount(user){
   if(sync)sync.textContent=reason;
   showGate('connecting',reason+'. Retrying automatically…');
   retryTimer=setTimeout(()=>retryAccount(user),retryDelay);retryDelay=Math.min(retryDelay*2,30000);
- }).finally(()=>{loadingAccount=false;if(auth.currentUser&&auth.currentUser.uid!==user.uid)retryAccount(auth.currentUser)})
+ }).finally(()=>{clearTimeout(loadWatch);loadingAccount=false;authRetry.textContent='Retry connection';if(auth.currentUser&&auth.currentUser.uid!==user.uid)retryAccount(auth.currentUser)})
 }
-authRetry.addEventListener('click',()=>retryAccount(auth.currentUser));
+authRetry.addEventListener('click',()=>{if(gateMode==='checking'||loadingAccount){location.reload();return}retryAccount(auth.currentUser)});
 window.addEventListener('online',()=>{if(accountReady&&auth.currentUser&&pendingState)void flushSave(auth.currentUser);else retryAccount(auth.currentUser)});
 onAuthStateChanged(auth,user=>{
+ clearTimeout(restoreWatch);authSwitch.hidden=false;authRetry.textContent='Retry connection';
  const next=user?.uid||null;
  if(!user||accountUid!==next){clearTimeout(writeRetryTimer);writeRetryTimer=0;writeRetryDelay=3000;clearTimeout(saveTimer);pendingState=null;saveAgain=false;accountReady=false;accountUid=null;lastSerialized='';if(unsubscribe){unsubscribe();unsubscribe=null}}
  window.dispatchEvent(new CustomEvent('owl-account-changed'));
@@ -268,4 +292,4 @@ onAuthStateChanged(auth,user=>{
  const profile=document.querySelector('.profile strong');if(profile)profile.textContent=user.email||'User';
  if(accountReady&&accountUid===user.uid){showGate('ready');return}
  retryAccount(user);
-},e=>{console.warn('Authentication session restore failed',e?.code);showGate('login');error(authError(e))});
+},e=>{clearTimeout(restoreWatch);console.warn('Authentication session restore failed',e?.code);showGate('login');error(authError(e))});
