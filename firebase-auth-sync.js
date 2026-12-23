@@ -152,7 +152,7 @@ async function permanentlyDeleteTicket(id){
  notifyDashboard(user,'firebase-ticket-delete');
  return true
 }
-window.FirebaseTicketPersistence={retrySave:()=>flushSave(auth.currentUser),deleteTicket:permanentlyDeleteTicket,deletedIds:()=>[...deletedSet(localState())],isReady:()=>accountReady&&accountUid===auth.currentUser?.uid};
+window.FirebaseTicketPersistence={retrySave:()=>flushSave(auth.currentUser),deleteTicket:permanentlyDeleteTicket,deletedIds:()=>[...deletedSet(localState())],isReady:()=>accountReady&&accountUid===auth.currentUser?.uid,accountId:()=>auth.currentUser?.uid||null};
 
 const original=Storage.prototype.setItem;
 Storage.prototype.setItem=function(k,v){
@@ -176,4 +176,4 @@ logout?.addEventListener('click',async()=>{clearTimeout(saveTimer);try{if(auth.c
 let retryTimer=0,loadingAccount=false,retryDelay=2000;
 function retryAccount(user){if(!user||auth.currentUser?.uid!==user.uid||loadingAccount||accountReady)return;clearTimeout(retryTimer);loadingAccount=true;loadAccount(user).then(()=>{retryDelay=2000}).catch(e=>{window.TicketRecordsLoading?.fail();console.error('Firebase account load failed',e);if(sync)sync.textContent='Offline — reconnecting…';if(auth.currentUser?.uid===user.uid){retryTimer=setTimeout(()=>retryAccount(user),retryDelay);retryDelay=Math.min(retryDelay*2,30000)}}).finally(()=>{loadingAccount=false;if(auth.currentUser&&auth.currentUser.uid!==user.uid)retryAccount(auth.currentUser)})}
 window.addEventListener('online',()=>retryAccount(auth.currentUser));
-onAuthStateChanged(auth,user=>{clearTimeout(retryTimer);retryDelay=2000;gate.classList.remove('tts-checking');if(!user){accountReady=false;accountUid=null;clearTimeout(saveTimer);if(unsubscribe){unsubscribe();unsubscribe=null}gate.classList.remove('hidden');email.value='';password.value='';remember.checked=false;if(logout)logout.hidden=true;if(sync)sync.textContent='';return}gate.classList.add('hidden');if(logout)logout.hidden=false;const profile=document.querySelector('.profile strong');if(profile)profile.textContent=user.email||'User';retryAccount(user)});
+onAuthStateChanged(auth,user=>{window.dispatchEvent(new CustomEvent('owl-account-changed'));clearTimeout(retryTimer);retryDelay=2000;gate.classList.remove('tts-checking');if(!user){accountReady=false;accountUid=null;clearTimeout(saveTimer);if(unsubscribe){unsubscribe();unsubscribe=null}gate.classList.remove('hidden');email.value='';password.value='';remember.checked=false;if(logout)logout.hidden=true;if(sync)sync.textContent='';return}gate.classList.add('hidden');if(logout)logout.hidden=false;const profile=document.querySelector('.profile strong');if(profile)profile.textContent=user.email||'User';retryAccount(user)});
