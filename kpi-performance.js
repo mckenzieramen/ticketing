@@ -29,8 +29,11 @@ function metrics(m){
  const archives=Object.values(read(ARCH,{})).filter(x=>x&&typeof x==='object');
  const all=[...archives.flatMap(x=>list(x.tickets)),...list(read(TICKETS,[]))];
  const dedup=new Map();for(const t of all.filter(Boolean)){const id=t.id||String(t.number||'').trim();if(id)dedup.set(id,t)}
- const rows=[...dedup.values()].filter(t=>within(day(t.creation||t.ticketCreation||t.stampedTime)));
- const attendance=new Set([...archives.flatMap(x=>attendanceDays(x.attendance)),...attendanceDays(read(ATT,[]))].filter(within)).size;
+ const active=m===month(today()),periodStart=day(localStorage.getItem('premiumTicketTracker.periodStart.v1'));
+ const eligible=t=>['closed','merged','good review','bad review'].includes(String(t.status||'').trim().toLowerCase());
+ const currentRows=window.ticketDashboardDataset?.();
+ const rows=(active&&periodStart?(Array.isArray(currentRows)?currentRows:list(read(TICKETS,[]))):[...dedup.values()]).filter(t=>eligible(t)&&((active&&periodStart)||within(day(t.carriedIntoPeriod||t.creation||t.ticketCreation||t.stampedTime))));
+ const attendance=new Set((active&&periodStart?attendanceDays(read(ATT,[])):[...archives.flatMap(x=>attendanceDays(x.attendance)),...attendanceDays(read(ATT,[]))]).filter(d=>within(d)&&(!(active&&periodStart)||d>=periodStart))).size;
  const inbound=rows.filter(t=>['Inbound','Inbound Call'].includes(t.callType));
  const pickups=inbound.filter(t=>t.pickupSeconds!=null&&String(t.pickupSeconds).trim()!=='').map(t=>Number(t.pickupSeconds)).filter(v=>Number.isFinite(v)&&v>=0);
  const avgPickup=pickups.length&&inbound.length?pickups.reduce((a,b)=>a+b,0)/inbound.length:null;
