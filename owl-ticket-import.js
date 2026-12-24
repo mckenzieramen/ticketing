@@ -75,11 +75,28 @@ async function savePending(){
 }
 async function confirmPerformance(d){
  const dialog=document.createElement('dialog');dialog.style.cssText='width:min(420px,90vw);border:1px solid #dce4da;border-radius:18px;padding:24px;color:#24392e;box-shadow:0 20px 80px #0003';
- dialog.innerHTML='<form method="dialog" style="display:grid;gap:14px"><strong style="font-size:19px">Confirm call performance</strong><div id="owlPre"></div><div id="owlPick"></div><label><input type="radio" name="mode" value="pickup" checked> Pickup rate only</label><label><input type="radio" name="mode" value="waiting"> Include actual waiting time</label><label id="owlWaitLabel" hidden>Actual queue waiting (seconds)<input type="number" min="0" step="1" id="owlWait" disabled></label><strong id="owlTotal" aria-live="polite"></strong><small>Pre-assignment may include IVR. Only add confirmed queue waiting.</small><div style="display:flex;justify-content:flex-end;gap:10px"><button value="cancel" type="submit" formnovalidate>Cancel</button><button value="ok" type="submit" style="background:#245b41;color:white;border:0;border-radius:8px;padding:10px 22px">OK</button></div></form>';
+ dialog.className='owl-confirm-premium';
+ dialog.innerHTML='<form method="dialog"><header><h2>Confirm call performance</h2><p>Review the call before saving.</p></header><div class="oc-metrics"><div><small>Pre-assignment</small><strong id="owlPre"></strong></div><div><small>Agent pickup</small><strong id="owlPick"></strong></div></div><fieldset><legend>Did the customer wait in the queue?</legend><label class="oc-option"><input type="radio" name="mode" value="pickup" checked><span><b>Pickup rate only</b><small>No additional waiting time.</small></span></label><label class="oc-option"><input type="radio" name="mode" value="waiting"><span><b>Include actual waiting time</b><small>Add confirmed queue waiting.</small></span></label></fieldset><label id="owlWaitLabel" hidden>Actual queue waiting (seconds)<input type="number" min="0" step="1" id="owlWait" disabled></label><div class="oc-total"><small>Total pickup time</small><strong id="owlTotal" aria-live="polite"></strong></div><p class="oc-note">Only add actual queue waiting. Do not include IVR or menu selection.</p><footer><button value="cancel" type="submit" formnovalidate>Cancel</button><button value="ok" type="submit">OK</button></footer></form>';
+ const modalStyle=document.createElement('style');modalStyle.textContent=`
+ dialog.owl-confirm-premium{box-sizing:border-box!important;width:min(440px,calc(100vw - 32px))!important;max-height:90vh;overflow:auto;background:#fff!important;padding:24px!important;border-radius:18px!important;color:#24392e!important;font:14px Inter,system-ui,sans-serif!important}
+ .owl-confirm-premium::backdrop{background:#172c2355;backdrop-filter:blur(3px)}
+ .owl-confirm-premium form{display:grid!important;gap:16px!important;margin:0!important;padding:0!important}
+ .owl-confirm-premium h2{font-size:19px;margin:0 0 5px}.owl-confirm-premium p{margin:0;color:#68796f;font-size:12px}
+ .owl-confirm-premium .oc-metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px}.owl-confirm-premium .oc-metrics>div{border:1px solid #e3e9e3;border-radius:10px;padding:12px}
+ .owl-confirm-premium small{display:block;color:#65776c;font-size:12px}.owl-confirm-premium .oc-metrics strong{display:block;font-size:24px;margin-top:5px}
+ .owl-confirm-premium fieldset{border:0;padding:0;margin:0;display:grid;gap:8px;min-width:0}.owl-confirm-premium legend{font-weight:650;margin-bottom:10px}
+ .owl-confirm-premium label.oc-option{display:flex!important;align-items:center!important;gap:12px!important;padding:12px!important;border:1px solid #dce5de;border-radius:10px;margin:0!important;cursor:pointer;text-align:left!important}
+ .owl-confirm-premium label.oc-option:has(input:checked){border-color:#397458;background:#f2f8f3}
+ .owl-confirm-premium input[type=radio]{appearance:auto!important;width:17px!important;height:17px!important;min-width:17px!important;max-width:17px!important;padding:0!important;margin:0!important;box-shadow:none!important;flex:0 0 17px!important;accent-color:#245b41}
+ .owl-confirm-premium .oc-option span{display:block!important;flex:1}.owl-confirm-premium .oc-option small{margin-top:4px}
+ .owl-confirm-premium [hidden]{display:none!important}.owl-confirm-premium #owlWait{display:block;width:100%;box-sizing:border-box;margin-top:6px}
+ .owl-confirm-premium .oc-total{background:#f1f6f1;border-radius:10px;padding:13px;display:flex;align-items:center;justify-content:space-between}.owl-confirm-premium .oc-total strong{font-size:25px;color:#245b41}
+ .owl-confirm-premium footer{display:flex;gap:10px}.owl-confirm-premium footer button{flex:1;border:1px solid #dce5de;border-radius:9px;padding:11px;background:white;color:#24392e;font-weight:650;cursor:pointer}.owl-confirm-premium footer button[value=ok]{background:#245b41;color:white;border-color:#245b41}
+ `;dialog.append(modalStyle);
  document.body.append(dialog);const q=x=>dialog.querySelector(x), wait=q('#owlWait'),form=q('form');
- q('#owlPre').textContent='Pre-assignment: '+(Date.parse(d.assignedAt)-Date.parse(d.createdAt))/1000+'s';
- q('#owlPick').textContent='Agent pickup: '+d.pickupSeconds+'s';
- const update=()=>{const include=form.elements.mode.value==='waiting';wait.disabled=!include;wait.required=include;q('#owlWaitLabel').hidden=!include;q('#owlTotal').textContent='Total pickup: '+(d.pickupSeconds+(include&&wait.value!==''&&wait.validity.valid?Number(wait.value):0))+'s';};
+ q('#owlPre').textContent=(Date.parse(d.assignedAt)-Date.parse(d.createdAt))/1000+'s';
+ q('#owlPick').textContent=d.pickupSeconds+'s';
+ const update=()=>{const include=form.elements.mode.value==='waiting';wait.disabled=!include;wait.required=include;q('#owlWaitLabel').hidden=!include;q('#owlTotal').textContent=(d.pickupSeconds+(include&&wait.value!==''&&wait.validity.valid?Number(wait.value):0))+'s';};
  form.addEventListener('input',update);update();dialog.showModal();
  return await new Promise(resolve=>dialog.addEventListener('close',()=>{const include=form.elements.mode.value==='waiting';const seconds=include?Number(wait.value):0;const accepted=dialog.returnValue==='ok'&&(!include||(wait.value!==''&&wait.validity.valid));dialog.remove();resolve(accepted?{...d,agentPickupSeconds:d.pickupSeconds,queueWaitingSeconds:seconds,pickupSeconds:d.pickupSeconds+seconds}:null)},{once:true}));
 }
