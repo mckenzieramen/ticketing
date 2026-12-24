@@ -38,7 +38,7 @@ function showGate(mode,message=''){
  subtitle.textContent=mode==='login'?'Sign in to access your ticket dashboard.':mode==='checking'?'Checking your secure session.':'You are signed in. Connecting your ticket workspace.';
  progress.textContent=message||(mode==='checking'?'Checking Firebase…':'Loading your tickets…');
 }
-showGate('checking');
+showGate('login');
 function scheduleRestoreRecovery(){
  clearTimeout(restoreWatch);
  restoreWatch=setTimeout(()=>{
