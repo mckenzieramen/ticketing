@@ -13,7 +13,7 @@ const css=document.createElement('style');css.textContent=`
 .owl-manual-options{border-top:1px solid #e5e8df;padding-top:8px;margin-top:4px}.owl-manual-options>summary{cursor:pointer;color:#647369;font-size:11px;font-weight:600;width:fit-content}.owl-manual-options[open]>summary{margin-bottom:12px}
 .owl-smart #owlRecovery{margin-top:9px;padding:9px;border:1px solid #e8e0cb;background:#fffdf6;border-radius:8px;font-size:11px;color:#6d5b2d}.owl-smart #owlRecovery button{font-size:11px;border:1px solid #d8ddce;color:#2e5b43;background:#fff;padding:6px 9px;border-radius:6px;cursor:pointer}.owl-smart #owlRecovery details{margin-top:8px}.owl-smart #owlRecovery summary{cursor:pointer}.owl-smart #owlRecovery p{line-height:1.5;margin:7px 0}.owl-smart #owlRawData{width:100%;box-sizing:border-box;resize:vertical;display:block;border:1px solid #d8ddce;border-radius:6px;padding:7px;margin-bottom:7px;font:inherit;background:#fff;color:#24392e}
 `;document.head.append(css);
-section.innerHTML=`<div class="owl-row"><input id="owlShareLink" autocomplete="off" spellcheck="false" type="text" autocapitalize="off" placeholder="Paste OWL share link" aria-label="OWL ticket link"><button id="owlImportButton" type="button">Analyze</button></div><div class="owl-detail" hidden><div class="owl-result-head"><strong class="owl-ticket"></strong><span class="owl-outcome"></span></div><div class="owl-metrics"><div><small>Agent pickup</small><strong class="owl-seconds"></strong></div><div><small>Pickup rate</small><strong class="owl-score"></strong></div></div></div><div id="owlRecovery" hidden><button type="button" id="owlOpenSource">Open OWL link ↗</button><details><summary>Import copied OWL data</summary><textarea id="owlRawData" rows="3" autocomplete="off" spellcheck="false" placeholder="Paste OWL ticket JSON"></textarea><button type="button" id="owlRawImport">Analyze copied data</button></details></div><div class="owl-bottom" hidden><div id="owlImportResult" role="status" aria-live="polite"></div><button id="owlRetry" type="button" hidden>Retry</button><button class="owl-clear" type="button">Clear</button></div>`;
+section.innerHTML=`<div class="owl-row"><input id="owlShareLink" autocomplete="off" spellcheck="false" type="text" autocapitalize="off" placeholder="Paste OWL share link" aria-label="OWL ticket link"><button id="owlImportButton" type="button">Analyze</button></div><div class="owl-detail" hidden><div class="owl-result-head"><strong class="owl-ticket"></strong><span class="owl-outcome"></span></div><div class="owl-metrics"><div><small>Pickup time</small><strong class="owl-seconds"></strong></div><div><small>Pickup rate</small><strong class="owl-score"></strong></div></div></div><div id="owlRecovery" hidden><button type="button" id="owlOpenSource">Open OWL link ↗</button><details><summary>Import copied OWL data</summary><textarea id="owlRawData" rows="3" autocomplete="off" spellcheck="false" placeholder="Paste OWL ticket JSON"></textarea><button type="button" id="owlRawImport">Analyze copied data</button></details></div><div class="owl-bottom" hidden><div id="owlImportResult" role="status" aria-live="polite"></div><button id="owlRetry" type="button" hidden>Retry</button><button class="owl-clear" type="button">Clear</button></div>`;
 panel.prepend(section);
 // Preserve the existing manual save controls for auto-save, without showing
 // the entire form unless the user explicitly opens manual entry.
@@ -34,14 +34,14 @@ function duplicateLocation(n){if(read().some(t=>sameTicket(t,n)))return 'current
 const set=(msg,error=false,tone='normal')=>{result.textContent=msg;result.dataset.tone=error?'error':tone;footer.hidden=!msg;retry.hidden=!((tone==='pending'||error)&&(pending||awaitingCloud));};
 let busy=false, pending=null, saving=false, awaitingCloud=null, saveBlocked=false;
 const queueKey='owl.pendingInbound.v1';
-function rememberQueue(p){if(!p?.owner)return;const {ticketNumber,createdAt,assignedAt,answeredAt,pickupSeconds,callType}=p.data;try{sessionStorage.setItem(queueKey,JSON.stringify({owner:p.owner,data:{ticketNumber,createdAt,assignedAt,answeredAt,pickupSeconds,callType}}))}catch{}}
+function rememberQueue(p){if(!p?.owner)return;const {ticketNumber,createdAt,assignedAt,answeredAt,pickupSeconds,callType,queueWaitingSeconds,agentPickupSeconds}=p.data;try{sessionStorage.setItem(queueKey,JSON.stringify({owner:p.owner,data:{ticketNumber,createdAt,assignedAt,answeredAt,pickupSeconds,callType,queueWaitingSeconds,agentPickupSeconds}}))}catch{}}
 function forgetQueue(){try{sessionStorage.removeItem(queueKey)}catch{}}
 function restoreQueue(){if(pending||awaitingCloud||busy||saving||!account())return;try{const p=JSON.parse(sessionStorage.getItem(queueKey)||'null');if(!p)return;if(p.owner!==account()){forgetQueue();return}const d=validated(p.data);if(d.callType==='Outbound Call'){forgetQueue();return}pending={owner:p.owner,data:d};saveBlocked=false;renderResult(d);void savePending()}catch{forgetQueue()}}
 function linkToken(value){let u;try{u=new URL(value.trim())}catch{throw Error('Paste a valid OWL share link.')}if(u.origin!=='https://owl-api.xtool.com'||u.pathname!=='/xpilot-ai/v1/xpilot/share/ticket'||u.username||u.password)throw Error('Only official OWL ticket share links are accepted.');let t=u.searchParams.get('token');if(!t)throw Error('Link is missing its share token.');return t;}
 function validated(data){
  const {ticketNumber,createdAt,assignedAt,answeredAt,pickupSeconds}=data;
  if(data.callType==='Outbound Call'){if(!/^\d{1,20}$/.test(ticketNumber)||!Number.isFinite(Date.parse(createdAt))||pickupSeconds!==null)throw Error('Invalid outbound ticket data.');return data;}
- if(!/^\d{1,20}$/.test(ticketNumber)||!Number.isInteger(pickupSeconds)||pickupSeconds<0||!Number.isFinite(Date.parse(createdAt))||!Number.isFinite(Date.parse(assignedAt))||!Number.isFinite(Date.parse(answeredAt))||Date.parse(answeredAt)-Date.parse(assignedAt)!==pickupSeconds*1000)throw Error('Invalid import result.');
+ if(!/^\d{1,20}$/.test(ticketNumber)||!Number.isInteger(pickupSeconds)||pickupSeconds<0||!Number.isFinite(Date.parse(createdAt))||!Number.isFinite(Date.parse(assignedAt))||!Number.isFinite(Date.parse(answeredAt))||Date.parse(answeredAt)-Date.parse(assignedAt)!==(pickupSeconds-(data.queueWaitingSeconds||0))*1000)throw Error('Invalid import result.');
  return data;
 }
 const recovery=$('owlRecovery');
@@ -73,6 +73,17 @@ async function savePending(){
  }catch(e){saveBlocked=true;set(String(e?.message||'Save failed.'),true)}
  finally{saving=false;button.disabled=false}
 }
+async function confirmPerformance(d){
+ const dialog=document.createElement('dialog');dialog.style.cssText='width:min(420px,90vw);border:1px solid #dce4da;border-radius:18px;padding:24px;color:#24392e;box-shadow:0 20px 80px #0003';
+ dialog.innerHTML='<form method="dialog" style="display:grid;gap:14px"><strong style="font-size:19px">Confirm call performance</strong><div id="owlPre"></div><div id="owlPick"></div><label><input type="radio" name="mode" value="pickup" checked> Pickup rate only</label><label><input type="radio" name="mode" value="waiting"> Include actual waiting time</label><label id="owlWaitLabel" hidden>Actual queue waiting (seconds)<input type="number" min="0" step="1" id="owlWait" disabled></label><strong id="owlTotal" aria-live="polite"></strong><small>Pre-assignment may include IVR. Only add confirmed queue waiting.</small><div style="display:flex;justify-content:flex-end;gap:10px"><button value="cancel" type="submit" formnovalidate>Cancel</button><button value="ok" type="submit" style="background:#245b41;color:white;border:0;border-radius:8px;padding:10px 22px">OK</button></div></form>';
+ document.body.append(dialog);const q=x=>dialog.querySelector(x), wait=q('#owlWait'),form=q('form');
+ q('#owlPre').textContent='Pre-assignment: '+(Date.parse(d.assignedAt)-Date.parse(d.createdAt))/1000+'s';
+ q('#owlPick').textContent='Agent pickup: '+d.pickupSeconds+'s';
+ const update=()=>{const include=form.elements.mode.value==='waiting';wait.disabled=!include;wait.required=include;q('#owlWaitLabel').hidden=!include;q('#owlTotal').textContent='Total pickup: '+(d.pickupSeconds+(include&&wait.value!==''&&wait.validity.valid?Number(wait.value):0))+'s';};
+ form.addEventListener('input',update);update();dialog.showModal();
+ return await new Promise(resolve=>dialog.addEventListener('close',()=>{const include=form.elements.mode.value==='waiting';const seconds=include?Number(wait.value):0;const accepted=dialog.returnValue==='ok'&&(!include||(wait.value!==''&&wait.validity.valid));dialog.remove();resolve(accepted?{...d,agentPickupSeconds:d.pickupSeconds,queueWaitingSeconds:seconds,pickupSeconds:d.pickupSeconds+seconds}:null)},{once:true}));
+}
+
 async function run(){
  if(busy||saving)return;
  if(!input.value.trim()){
@@ -94,7 +105,7 @@ async function run(){
   }
   data=validated(data);if(originalOwner&&account()!==originalOwner)throw Error('Account changed. Import again to continue.');input.value='';renderResult(data);
   if(data.callType==='Outbound Call'){outboundResult(data);return;}
-  pending={data,owner:originalOwner};saveBlocked=false;rememberQueue(pending);
+  data=await confirmPerformance(data);if(!data){set('Import cancelled');return}renderResult(data);pending={data,owner:originalOwner};saveBlocked=false;rememberQueue(pending);
   set('Auto-saving…',false,'pending');
   await savePending();
  }catch(e){if(detail.hidden){try{linkToken(input.value);recovery.hidden=false}catch{}}set(e?.name==='TimeoutError'?'OWL request timed out. Try again.':String(e?.message||'Import failed.'),true)}
@@ -104,7 +115,7 @@ $('owlRawImport').addEventListener('click',async()=>{
  if(busy||saving||pending||awaitingCloud)return;
  const raw=$('owlRawData'),owner=account();
  busy=true;button.disabled=true;input.disabled=true;
- try{if(raw.value.length>2000000)throw Error('Copied data is too large.');const data=await parseLocal(JSON.parse(raw.value),'copied-source');if(owner!==account())throw Error('Account changed. Import again.');raw.value='';input.value='';renderResult(data);if(data.callType==='Outbound Call'){outboundResult(data);return;}pending={data,owner};saveBlocked=false;rememberQueue(pending);await savePending();}
+ try{if(raw.value.length>2000000)throw Error('Copied data is too large.');let data=await parseLocal(JSON.parse(raw.value),'copied-source');if(owner!==account())throw Error('Account changed. Import again.');raw.value='';input.value='';renderResult(data);if(data.callType==='Outbound Call'){outboundResult(data);return;}data=await confirmPerformance(data);if(!data){set('Import cancelled');return}renderResult(data);pending={data,owner};saveBlocked=false;rememberQueue(pending);await savePending();}
  catch(e){set(e instanceof SyntaxError?'Paste the complete JSON response from the OWL share link.':String(e.message||'Could not read copied data.'),true)}
  finally{busy=false;button.disabled=saving;input.disabled=false}
 });
