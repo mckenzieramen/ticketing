@@ -92,6 +92,14 @@ async function confirmPerformance(d){
  .owl-confirm-premium [hidden]{display:none!important}.owl-confirm-premium #owlWait{display:block;width:100%;box-sizing:border-box;margin-top:6px}
  .owl-confirm-premium .oc-total{background:#f1f6f1;border-radius:10px;padding:13px;display:flex;align-items:center;justify-content:space-between}.owl-confirm-premium .oc-total strong{font-size:25px;color:#245b41}
  .owl-confirm-premium footer{display:flex;gap:10px}.owl-confirm-premium footer button{flex:1;border:1px solid #dce5de;border-radius:9px;padding:11px;background:white;color:#24392e;font-weight:650;cursor:pointer}.owl-confirm-premium footer button[value=ok]{background:#245b41;color:white;border-color:#245b41}
+ 
+ dialog.owl-confirm-premium{width:min(614px,calc(100vw - 32px))!important;padding:16px 13px 42px!important;border:1px solid #e4e4e4!important;border-radius:16px!important;background:#fff!important;box-shadow:0 16px 60px #0002!important}
+ .owl-confirm-premium form{gap:12px!important}.owl-confirm-premium h2{font-size:15px!important;color:#171717!important}.owl-confirm-premium p,.owl-confirm-premium small{color:#666!important;font-size:12px!important}
+ .owl-confirm-premium .oc-metrics{gap:10px}.owl-confirm-premium .oc-metrics>div{border-color:#e3e3e3;padding:10px;border-radius:8px}.owl-confirm-premium .oc-metrics strong{font-size:19px;color:#171717}
+ .owl-confirm-premium label.oc-option{min-height:58px;box-sizing:border-box;border-radius:7px;padding:10px!important;background:white!important;border-color:#e3e3e3}.owl-confirm-premium label.oc-option:has(input:checked){border-color:#397458!important}
+ .owl-confirm-premium input[type=radio]{width:14px!important;height:14px!important;min-width:14px!important;max-width:14px!important;flex:0 0 14px!important}
+ .owl-confirm-premium .oc-total{margin-top:28px;background:#fafafa;padding:12px 10px}.owl-confirm-premium .oc-total small{font-weight:650;color:#171717!important}.owl-confirm-premium .oc-total strong{font-size:19px}
+ .owl-confirm-premium footer{gap:5px}.owl-confirm-premium footer button{border-radius:999px!important;padding:7px 12px!important;min-height:30px!important;font-size:12px!important}.owl-confirm-premium footer button[value=ok]{background:#111!important;border-color:#111!important;color:white!important}
  `;dialog.append(modalStyle);
  document.body.append(dialog);const q=x=>dialog.querySelector(x), wait=q('#owlWait'),form=q('form');
  q('#owlPre').textContent=(Date.parse(d.assignedAt)-Date.parse(d.createdAt))/1000+'s';
