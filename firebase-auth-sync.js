@@ -39,7 +39,20 @@ function showGate(mode,message=''){
  progress.textContent=message||(mode==='checking'?'Checking Firebase…':'Loading your tickets…');
 }
 showGate('checking');
-restoreWatch=setTimeout(()=>{if(gateMode==='checking'){progress.textContent='Firebase is taking too long to restore your session. Reload to reconnect.';authActions.hidden=false;authRetry.textContent='Reload page';authSwitch.hidden=true}},15000);
+const restoreRetryKey='tts.restoreRetry.v1';
+function scheduleRestoreRecovery(){
+ clearTimeout(restoreWatch);
+ restoreWatch=setTimeout(()=>{
+  if(gateMode!=='checking')return;
+  if(!navigator.onLine){progress.textContent='Waiting for internet connection…';scheduleRestoreRecovery();return}
+  let attempts=0;try{attempts=Number(sessionStorage.getItem(restoreRetryKey)||0)}catch{}
+  if(attempts>=2){progress.textContent='Still connecting securely. You can retry the connection.';authActions.hidden=false;authRetry.textContent='Retry connection';authSwitch.hidden=true;return}
+  try{sessionStorage.setItem(restoreRetryKey,String(attempts+1))}catch{authActions.hidden=false;authSwitch.hidden=true;return}
+  progress.textContent='Reconnecting automatically…';location.reload();
+ },15000);
+}
+scheduleRestoreRecovery();
+window.addEventListener('online',()=>{if(gateMode==='checking')scheduleRestoreRecovery()});
 function authError(e){
  switch(e?.code){
   case 'auth/invalid-credential':case 'auth/wrong-password':case 'auth/user-not-found':return 'Email or password is incorrect. Please try again.';
@@ -282,7 +295,7 @@ function retryAccount(user){
 authRetry.addEventListener('click',()=>{if(gateMode==='checking'||loadingAccount){location.reload();return}retryAccount(auth.currentUser)});
 window.addEventListener('online',()=>{if(accountReady&&auth.currentUser&&pendingState)void flushSave(auth.currentUser);else retryAccount(auth.currentUser)});
 onAuthStateChanged(auth,user=>{
- clearTimeout(restoreWatch);authSwitch.hidden=false;authRetry.textContent='Retry connection';
+ clearTimeout(restoreWatch);try{sessionStorage.removeItem(restoreRetryKey)}catch{}authSwitch.hidden=false;authRetry.textContent='Retry connection';
  const next=user?.uid||null;
  if(!user||accountUid!==next){clearTimeout(writeRetryTimer);writeRetryTimer=0;writeRetryDelay=3000;clearTimeout(saveTimer);pendingState=null;saveAgain=false;accountReady=false;accountUid=null;lastSerialized='';if(unsubscribe){unsubscribe();unsubscribe=null}}
  window.dispatchEvent(new CustomEvent('owl-account-changed'));
