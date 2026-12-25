@@ -179,7 +179,7 @@ async function migrateIfNeeded(user){
 async function loadAccount(user){
  if(auth.currentUser?.uid!==user.uid)return;
  accountReady=false;
- window.TicketRecordsLoading?.start();
+ if(gateMode!=='ready')window.TicketRecordsLoading?.start();
  if(sync)sync.textContent='Loading Firebase…';
  await migrateIfNeeded(user);
  if(auth.currentUser?.uid!==user.uid)return;
@@ -283,12 +283,21 @@ function retryAccount(user){
   applyCache(user,verified);
   showGate('ready');
   if(sync)sync.textContent='Syncing Firebase…';
- }else if(gateMode!=='ready')showGate('connecting','Loading your tickets…');
+ }else if(gateMode!=='ready'){
+ const verified=cachedVerifiedState(user);
+ if(verified&&localStorage.getItem(OWNER_KEY)===user.uid){
+  // Only reveal data belonging to the authenticated account. Keep cloud writes disabled until hydration succeeds.
+  applyCache(user,verified);
+  showGate('ready');
+  window.TicketRecordsLoading?.ready();
+  if(sync)sync.textContent='Connecting to Firebase…';
+ }else showGate('connecting','Loading your tickets…');
+}
  loadAccount(user).then(()=>{retryDelay=2000}).catch(e=>{
   if(auth.currentUser?.uid!==user.uid)return;
-  window.TicketRecordsLoading?.fail();console.error('Firebase account load failed',e);const reason=explainFirebaseError(e);
+  if(gateMode!=='ready')window.TicketRecordsLoading?.fail();console.error('Firebase account load failed',e);const reason=explainFirebaseError(e);
   if(sync)sync.textContent=reason;
-  if(gateMode!=='ready')showGate('connecting',reason+'. Retrying automatically…');
+  if(gateMode!=='ready')if(gateMode!=='ready')showGate('connecting',reason+'. Retrying automatically…');
   retryTimer=setTimeout(()=>retryAccount(user),retryDelay);retryDelay=Math.min(retryDelay*2,30000);
  }).finally(()=>{clearTimeout(loadWatch);loadingAccount=false;authRetry.textContent='Retry connection';if(auth.currentUser&&auth.currentUser.uid!==user.uid)retryAccount(auth.currentUser)})
 }
