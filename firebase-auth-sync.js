@@ -33,12 +33,12 @@ function showGate(mode,message=''){
  const previous=gateMode;gateMode=mode;
  if(mode==='ready'){gate.classList.add('hidden');unlockBackground();if(previous!=='ready')window.dispatchEvent(new CustomEvent('ticket-auth-ready'));return}
  lockBackground();gate.classList.remove('hidden','tts-checking');
- form.hidden=mode!=='login';progress.hidden=mode==='login';authActions.hidden=mode!=='connecting';
+ form.hidden=mode!=='login';progress.hidden=mode==='login';authActions.hidden=true;
  title.textContent=mode==='login'?'Welcome back':mode==='checking'?'Restoring session':'Welcome back';
  subtitle.textContent=mode==='login'?'Sign in to access your ticket dashboard.':mode==='checking'?'Checking your secure session.':'You are signed in. Connecting your ticket workspace.';
  progress.textContent=message||(mode==='checking'?'Checking Firebase…':'Loading your tickets…');
 }
-showGate('login');
+showGate('checking');
 function scheduleRestoreRecovery(){
  clearTimeout(restoreWatch);
  restoreWatch=setTimeout(()=>{
@@ -277,13 +277,18 @@ function retryAccount(user){
  if(!user||auth.currentUser?.uid!==user.uid||loadingAccount||accountReady)return;
  clearTimeout(retryTimer);loadingAccount=true;
  authSwitch.hidden=false;authRetry.textContent='Retry connection';
- const loadWatch=setTimeout(()=>{if(loadingAccount&&gateMode==='connecting'&&auth.currentUser?.uid===user.uid){progress.textContent='Signed in, but Firebase is taking too long to load the workspace.';authRetry.textContent='Reload workspace'}},15000);
- if(gateMode!=='ready')showGate('connecting','Loading your tickets…');
+ const loadWatch=setTimeout(()=>{if(loadingAccount&&gateMode==='connecting'&&auth.currentUser?.uid===user.uid){progress.textContent='Still connecting securely to your workspace…';authActions.hidden=false;authRetry.textContent='Reload workspace'}},15000);
+ const verified=cachedVerifiedState(user);
+ if(verified && localStorage.getItem(OWNER_KEY)===user.uid){
+  applyCache(user,verified);
+  showGate('ready');
+  if(sync)sync.textContent='Syncing Firebase…';
+ }else if(gateMode!=='ready')showGate('connecting','Loading your tickets…');
  loadAccount(user).then(()=>{retryDelay=2000}).catch(e=>{
   if(auth.currentUser?.uid!==user.uid)return;
   window.TicketRecordsLoading?.fail();console.error('Firebase account load failed',e);const reason=explainFirebaseError(e);
   if(sync)sync.textContent=reason;
-  showGate('connecting',reason+'. Retrying automatically…');
+  if(gateMode!=='ready')showGate('connecting',reason+'. Retrying automatically…');
   retryTimer=setTimeout(()=>retryAccount(user),retryDelay);retryDelay=Math.min(retryDelay*2,30000);
  }).finally(()=>{clearTimeout(loadWatch);loadingAccount=false;authRetry.textContent='Retry connection';if(auth.currentUser&&auth.currentUser.uid!==user.uid)retryAccount(auth.currentUser)})
 }
