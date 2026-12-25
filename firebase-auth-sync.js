@@ -51,9 +51,10 @@ function scheduleRestoreRecovery(){
  clearTimeout(restoreWatch);
  restoreWatch=setTimeout(()=>{
   if(gateMode!=='checking')return;
-  showGate('login');
-  error('Session restoration is taking longer than expected. You can sign in again securely.');
- },8000);
+  progress.textContent='Still checking your secure session…';
+  gate.classList.add('tts-connection-slow');
+  authActions.hidden=false;authRetry.textContent='Retry session';authSwitch.hidden=true;
+ },30000);
 }
 scheduleRestoreRecovery();
 function authError(e){
