@@ -24,7 +24,7 @@ html body .header-chip { border-color:var(--border); padding-right:16px; }
 html body .header-chip small, html body .profile small { color:var(--ws-muted); font-size:10px; }
 html body .header-chip strong, html body .profile strong { color:var(--ws-ink); font-size:12px; }
 html body .avatar { background:var(--ws-soft); border-color:var(--border); color:var(--ws-accent); }
-html body main.container { max-width:1600px; padding:22px 30px 36px; }
+html body main.container { box-sizing:border-box; width:100%; max-width:none; min-width:0; margin:0; padding:22px clamp(12px,1.4vw,26px) 36px; }
 html body main.container>.premium-tabs {
   background:#fff!important; border-color:var(--border)!important;
   padding:6px!important; border-radius:12px!important; box-shadow:var(--shadow)!important;
@@ -158,4 +158,44 @@ html body .tts-submit { background:var(--ws-accent); }
 @media(max-width:760px) {
   html body .tts-sk-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   html body .tts-sk-row>.tts-sk-line { margin:0 3px; }
+}
+
+/* Fluid workspace: browser zoom changes the available CSS viewport, not a fixed-size centered canvas. */
+html body .topbar { width:100%; max-width:none; }
+html body main.container > :is(section,nav,article) { min-width:0; max-width:100%; }
+html body :is(.workspace-grid,.analytics-grid,.stats-grid,.metric-grid,.kpi-grid,.kpi-details-view) > * { min-width:0; }
+html body :is(.records-panel,.recent-tickets-panel,.kpi-panel,.upgrade-section,.five-day-chart) { width:100%; min-width:0; max-width:100%; }
+html body :is(.records-panel .table-scroll,.recent-records-scroll,.kpi-table-scroll,.kpi-score-table-wrap,.day-chart-scroll) { min-width:0; max-width:100%; overflow-x:auto; }
+html body .filters > * { min-width:0; }
+html body .kpi-details-view[data-mode=single] .kpi-card :is(dl,.kpi-feature) { max-width:none; }
+@media(min-width:1600px) {
+  html body .stats-grid { grid-template-columns:repeat(8,minmax(0,1fr)); }
+  html body .stat { min-height:94px; padding:15px 12px; gap:10px; }
+  html body .stat strong { font-size:clamp(23px,1.65vw,30px); }
+}
+@media(min-width:2000px) {
+  html body .metric-grid { grid-template-columns:repeat(4,minmax(0,1fr)); row-gap:0; }
+  html body .metric:nth-child(2) { border-right:1px solid var(--border); }
+}
+@media(max-width:1050px) {
+  html body .workspace-grid:not(.premium-view-hidden) { grid-template-columns:minmax(0,1fr); }
+  html body .workspace-grid:not(.premium-view-hidden) > .panel { grid-column:1/-1; }
+  html body .records-head .filters { flex-wrap:wrap; }
+}
+@media(max-width:900px) {
+  html body .analytics-grid { grid-template-columns:minmax(0,1fr); }
+}
+@media(max-width:480px) {
+  html body .stamp-grid,html body .form-grid { grid-template-columns:minmax(0,1fr); }
+  html body .form-grid .span2 { grid-column:1/-1; }
+  html body .kpi-scorecard-head { flex-wrap:wrap; }
+  html body .kpi-history-controls { flex-wrap:wrap; min-width:0; }
+  html body .kpi-heading .kpi-period { max-width:100%; flex-wrap:wrap; }
+}
+@media(max-width:340px) {
+  html body .stats-grid,html body .metric-grid { grid-template-columns:minmax(0,1fr); }
+  html body .metric { border-right:0; }
+  html body .filters { grid-template-columns:minmax(0,1fr); }
+  html body .filters > * { width:100%; }
+  html body .premium-tabs button[data-view] { flex-basis:100%; }
 }
